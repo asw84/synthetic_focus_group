@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SFG — AI-Powered Synthetic Focus Group</title>
+    <meta name="description" content="AI-powered synthetic focus group platform. Simulate audience reactions with 30 AI agents in minutes for $0.10.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <!-- ═══════ Auth Screen ═══════ -->
+    <div id="auth-screen" class="screen active">
+        <div class="auth-container">
+            <div class="auth-logo">
+                <div class="logo-icon">🧠</div>
+                <h1>Synthetic Focus Group</h1>
+                <p class="auth-subtitle">AI-скрининг аудитории за 2 минуты</p>
+            </div>
+            <div class="auth-card">
+                <div class="auth-tabs">
+                    <button class="auth-tab active" data-tab="login">Войти</button>
+                    <button class="auth-tab" data-tab="register">Регистрация</button>
+                </div>
+                <form id="login-form" class="auth-form active">
+                    <div class="input-group">
+                        <label>Email</label>
+                        <input type="email" id="login-email" placeholder="you@company.com" required>
+                    </div>
+                    <div class="input-group">
+                        <label>Пароль</label>
+                        <input type="password" id="login-password" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full btn-lg">Войти</button>
+                </form>
+                <form id="register-form" class="auth-form">
+                    <div class="input-group">
+                        <label>Email</label>
+                        <input type="email" id="reg-email" placeholder="you@company.com" required>
+                    </div>
+                    <div class="input-group">
+                        <label>Пароль</label>
+                        <input type="password" id="reg-password" placeholder="Минимум 6 символов" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full btn-lg">Создать аккаунт</button>
+                </form>
+                <div id="auth-error" class="error-msg hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════ Dashboard Screen ═══════ -->
+    <div id="dashboard-screen" class="screen">
+        <div class="app-layout">
+            <!-- Sidebar -->
+            <nav class="sidebar">
+                <div class="sidebar-logo" title="SFG">🧠</div>
+                <div class="sidebar-nav">
+                    <button class="sidebar-btn active" title="Дашборд">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    </button>
+                    <button class="sidebar-btn" title="Проекты">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                    <button class="sidebar-btn" title="Аналитика">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    </button>
+                </div>
+                <div class="sidebar-bottom">
+                    <button class="sidebar-btn" title="Настройки">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                    <div class="sidebar-avatar" id="sidebar-avatar" title="Профиль">S</div>
+                </div>
+            </nav>
+
+            <!-- Main Content -->
+            <div class="main-content">
+                <header class="app-header">
+                    <div class="header-left">
+                        <div>
+                            <div class="header-title">Synthetic Focus Group</div>
+                            <div class="header-subtitle">AI-скрининг аудитории</div>
+                        </div>
+                    </div>
+                    <div class="header-right">
+                        <span id="user-email" class="header-email"></span>
+                        <button id="logout-btn" class="btn btn-ghost btn-sm">Выйти</button>
+                    </div>
+                </header>
+
+                <div class="page-content">
+                    <!-- Welcome -->
+                    <div class="welcome-banner">
+                        <h2 id="welcome-text">Добро пожаловать! 👋</h2>
+                        <p>Загрузите документ и получите AI-анализ за 2 минуты</p>
+                    </div>
+
+                    <!-- Stats -->
+                    <div class="stats-row" id="stats-row">
+                        <div class="stat-card accent">
+                            <div class="stat-value" id="stat-projects">0</div>
+                            <div class="stat-label">Проектов</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="stat-sims">0</div>
+                            <div class="stat-label">Симуляций</div>
+                        </div>
+                        <div class="stat-card success">
+                            <div class="stat-value" id="stat-cost">$0.00</div>
+                            <div class="stat-label">Потрачено</div>
+                        </div>
+                        <div class="stat-card pink">
+                            <div class="stat-value" id="stat-accuracy">93%</div>
+                            <div class="stat-label">Корреляция</div>
+                        </div>
+                    </div>
+
+                    <!-- Projects -->
+                    <div class="section-header">
+                        <h3 class="section-title">Проекты</h3>
+                        <button id="new-project-btn" class="btn btn-primary btn-sm">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            Новый проект
+                        </button>
+                    </div>
+                    <div id="projects-list" class="projects-grid"></div>
+                    <div id="empty-state" class="empty-state hidden">
+                        <div class="empty-state-icon">🎯</div>
+                        <h3>Пока нет проектов</h3>
+                        <p>Создайте проект, загрузите описание продукта и запустите AI фокус-группу</p>
+                        <button class="btn btn-primary" onclick="document.getElementById('new-project-btn').click()">
+                            Создать первый проект
+                        </button>
+                    </div>
+
+                    <!-- Quick Launch -->
+                    <div class="section-header" style="margin-top: 12px;">
+                        <h3 class="section-title">Быстрый запуск</h3>
+                    </div>
+                    <div class="quick-launch" id="quick-launch-zone">
+                        <div class="quick-launch-icon">📄</div>
+                        <h3>Загрузите документ для AI фокус-группы</h3>
+                        <p>Перетащите файл или нажмите для выбора</p>
+                        <div class="quick-launch-tags">
+                            <span class="quick-launch-tag">💰 ~$0.10</span>
+                            <span class="quick-launch-tag">⚡ 2-5 минут</span>
+                            <span class="quick-launch-tag">👥 30 AI-агентов</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════ Project Detail Screen ═══════ -->
+    <div id="project-screen" class="screen">
+        <div class="app-layout">
+            <nav class="sidebar">
+                <div class="sidebar-logo">🧠</div>
+                <div class="sidebar-nav">
+                    <button class="sidebar-btn" title="Дашборд">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    </button>
+                    <button class="sidebar-btn active" title="Проект">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                </div>
+                <div class="sidebar-bottom">
+                    <div class="sidebar-avatar" title="Профиль">S</div>
+                </div>
+            </nav>
+
+            <div class="main-content">
+                <header class="app-header">
+                    <div class="header-left">
+                        <button id="back-btn" class="btn btn-ghost btn-sm">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                            Назад
+                        </button>
+                        <div>
+                            <div id="project-title-bar" class="header-title"></div>
+                        </div>
+                    </div>
+                    <div class="header-right"></div>
+                </header>
+
+                <div class="page-content">
+                    <div class="project-detail">
+                        <!-- Step 1: Upload -->
+                        <section id="step-upload" class="step-card">
+                            <div class="step-header">
+                                <div class="step-number">1</div>
+                                <div>
+                                    <h3>Загрузить документ</h3>
+                                    <p class="text-muted text-sm">Описание продукта, концепция, пресс-релиз, бизнес-план</p>
+                                </div>
+                            </div>
+                            <div class="upload-zone" id="upload-zone">
+                                <div class="upload-zone-icon">📄</div>
+                                <p>Перетащите файл сюда или <span class="text-accent" style="cursor:pointer">выберите</span></p>
+                                <p class="text-muted text-sm">TXT, PDF — до 10 МБ</p>
+                                <input type="file" id="file-input" accept=".txt,.pdf" hidden>
+                            </div>
+                            <div id="file-info" class="file-info hidden">
+                                <span>✅</span>
+                                <span id="file-name"></span>
+                            </div>
+                        </section>
+
+                        <!-- Step 2: Audience Config + Launch -->
+                        <section id="step-launch" class="step-card">
+                            <div class="step-header">
+                                <div class="step-number">2</div>
+                                <div>
+                                    <h3>Настройте аудиторию и запустите</h3>
+                                    <p class="text-muted text-sm">Определите кто будет обсуждать ваш продукт</p>
+                                </div>
+                            </div>
+
+                            <!-- Audience Config -->
+                            <div class="audience-config" style="margin-bottom: 22px;">
+                                <div class="config-row">
+                                    <div class="config-item" style="text-align:left; padding:14px;">
+                                        <span class="config-label">🌍 Регион</span>
+                                        <select id="cfg-region" style="width:100%;margin-top:6px;padding:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-primary);font-family:var(--font);font-size:0.85rem;">
+                                            <option value="Россия">🇷🇺 Россия</option>
+                                            <option value="Москва">🏙 Москва</option>
+                                            <option value="СНГ">🌐 СНГ</option>
+                                            <option value="USA">🇺🇸 USA</option>
+                                            <option value="Europe">🇪🇺 Europe</option>
+                                            <option value="Global">🌍 Global</option>
+                                        </select>
+                                    </div>
+                                    <div class="config-item" style="text-align:left; padding:14px;">
+                                        <span class="config-label">👤 Возраст</span>
+                                        <div style="display:flex;gap:6px;margin-top:6px;">
+                                            <input type="number" id="cfg-age-min" value="18" min="14" max="80" style="width:50%;padding:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-primary);font-family:var(--font);font-size:0.85rem;text-align:center;">
+                                            <span style="color:var(--text-muted);line-height:36px;">—</span>
+                                            <input type="number" id="cfg-age-max" value="65" min="14" max="80" style="width:50%;padding:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-primary);font-family:var(--font);font-size:0.85rem;text-align:center;">
+                                        </div>
+                                    </div>
+                                    <div class="config-item" style="text-align:left; padding:14px;">
+                                        <span class="config-label">💰 Доход</span>
+                                        <select id="cfg-income" style="width:100%;margin-top:6px;padding:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-primary);font-family:var(--font);font-size:0.85rem;">
+                                            <option value="mixed">🎲 Микс</option>
+                                            <option value="low">📉 Низкий</option>
+                                            <option value="medium">📊 Средний</option>
+                                            <option value="high">📈 Высокий</option>
+                                        </select>
+                                    </div>
+                                    <div class="config-item" style="text-align:left; padding:14px;">
+                                        <span class="config-label">👥 Агентов</span>
+                                        <select id="cfg-agents" style="width:100%;margin-top:6px;padding:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-primary);font-family:var(--font);font-size:0.85rem;">
+                                            <option value="10">10 — быстро</option>
+                                            <option value="20">20 — средне</option>
+                                            <option value="30" selected>30 — стандарт</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div style="margin-top:10px;">
+                                    <label style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;">💬 Дополнительный контекст <span style="opacity:0.5">(необязательно)</span></label>
+                                    <input type="text" id="cfg-context" placeholder="Например: tech-savvy ранние адоптеры, мамы с детьми 3-7 лет..."
+                                        style="width:100%;padding:10px 14px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-family:var(--font);font-size:0.88rem;">
+                                </div>
+                            </div>
+
+                            <div class="config-row" style="margin-bottom:22px;">
+                                <div class="config-item">
+                                    <span class="config-label">Раундов</span>
+                                    <span class="config-value">до 10</span>
+                                </div>
+                                <div class="config-item">
+                                    <span class="config-label">Модель</span>
+                                    <span class="config-value">MiniMax</span>
+                                </div>
+                                <div class="config-item">
+                                    <span class="config-label">Стоимость</span>
+                                    <span class="config-value accent">~$0.10</span>
+                                </div>
+                                <div class="config-item">
+                                    <span class="config-label">Время</span>
+                                    <span class="config-value">2-5 мин</span>
+                                </div>
+                            </div>
+
+                            <button id="launch-btn" class="btn btn-primary btn-full btn-lg" disabled>
+                                🚀 Запустить фокус-группу
+                            </button>
+                        </section>
+
+                        <!-- Step 3: Progress -->
+                        <section id="step-progress" class="step-card hidden">
+                            <div class="step-header">
+                                <div class="step-number pulse">⏳</div>
+                                <div>
+                                    <h3>Симуляция идёт...</h3>
+                                    <p class="text-muted text-sm" id="progress-status">Извлечение сущностей...</p>
+                                </div>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar" id="progress-bar"></div>
+                            </div>
+                            <div class="progress-stages">
+                                <div class="stage" id="stage-extract">📝 Извлечение</div>
+                                <div class="stage" id="stage-personas">👥 Персоны</div>
+                                <div class="stage" id="stage-simulate">💬 Дискуссия</div>
+                                <div class="stage" id="stage-analyze">📊 Анализ</div>
+                                <div class="stage" id="stage-report">📋 Отчёт</div>
+                            </div>
+                        </section>
+
+                        <!-- Step 4: Results -->
+                        <section id="step-results" class="step-card hidden" style="padding:0; border:none; background:none;">
+                            <!-- Metrics -->
+                            <div class="results-metrics" id="results-metrics">
+                                <div class="metric-card risk">
+                                    <div class="metric-icon">⚠️</div>
+                                    <div class="metric-value" id="metric-risk">—</div>
+                                    <div class="metric-label">Risk Score</div>
+                                </div>
+                                <div class="metric-card sentiment">
+                                    <div class="metric-icon">💬</div>
+                                    <div class="metric-value" id="metric-sentiment">—</div>
+                                    <div class="metric-label">Sentiment</div>
+                                </div>
+                                <div class="metric-card virality">
+                                    <div class="metric-icon">🔥</div>
+                                    <div class="metric-value" id="metric-virality">—</div>
+                                    <div class="metric-label">Virality</div>
+                                </div>
+                                <div class="metric-card controversy">
+                                    <div class="metric-icon">⚡</div>
+                                    <div class="metric-value" id="metric-controversy">—</div>
+                                    <div class="metric-label">Controversy</div>
+                                </div>
+                            </div>
+
+                            <!-- Tabs -->
+                            <div class="results-tabs">
+                                <button class="results-tab active" data-panel="report">📋 Отчёт</button>
+                                <button class="results-tab" data-panel="agents">👥 Агенты</button>
+                                <button class="results-tab" data-panel="discussion">💬 Дискуссия</button>
+                            </div>
+
+                            <div class="step-card">
+                                <div id="panel-report" class="results-panel active">
+                                    <div id="report-content" class="report-markdown"></div>
+                                </div>
+                                <div id="panel-agents" class="results-panel">
+                                    <div id="agents-list" class="agents-grid"></div>
+                                </div>
+                                <div id="panel-discussion" class="results-panel">
+                                    <div id="discussion-list" class="discussion-feed"></div>
+                                </div>
+                            </div>
+
+                            <div class="text-muted text-sm" id="results-meta" style="padding: 12px 0; text-align: center;"></div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════ Modal ═══════ -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <h3>Новый проект</h3>
+            <form id="new-project-form">
+                <div class="input-group">
+                    <label>Название проекта</label>
+                    <input type="text" id="project-title-input" placeholder="Например: AR-очки для строителей" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" id="modal-cancel">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Создать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>
