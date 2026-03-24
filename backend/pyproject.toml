@@ -14,7 +14,6 @@ dependencies = [
     "python-jose[cryptography]>=3.3.0",
     "passlib[bcrypt]>=1.7.0",
     "python-multipart>=0.0.9",
-    "litellm>=1.55.0",
     "celery[redis]>=5.4.0",
     "redis>=5.0.0",
     "PyMuPDF>=1.24.0",
