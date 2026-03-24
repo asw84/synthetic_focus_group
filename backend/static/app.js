@@ -109,6 +109,22 @@ async function loadProjects() {
     // Update stats
     document.getElementById('stat-projects').textContent = projects.length;
 
+    // Count simulations and reports
+    let totalSims = 0;
+    let totalReports = 0;
+    for (const p of projects) {
+        try {
+            const simRes = await api(`/projects/${p.id}/simulations`);
+            if (simRes.ok) {
+                const sims = await simRes.json();
+                totalSims += sims.length;
+                totalReports += sims.filter(s => s.status === 'completed').length;
+            }
+        } catch {}
+    }
+    document.getElementById('stat-sims').textContent = totalSims;
+    document.getElementById('stat-reports').textContent = totalReports;
+
     if (projects.length === 0) {
         list.classList.add('hidden');
         empty.classList.remove('hidden');
