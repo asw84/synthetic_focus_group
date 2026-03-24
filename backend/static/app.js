@@ -548,6 +548,11 @@ function markdownToHtml(md) {
 
 // === Init ===
 async function init() {
+    // Register PWA service worker
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
     if (token) {
         try {
             await loadUser();
