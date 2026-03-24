@@ -126,7 +126,7 @@ async def download_report(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Download report as styled HTML file (printable as PDF via browser)."""
+    """Download report as DOCX file."""
     from fastapi.responses import Response
 
     await _get_user_simulation(sim_id, user.id, db)
@@ -140,132 +140,207 @@ async def download_report(
     project = await db.get(Project, sim.project_id) if sim else None
     title = project.title if project else "report"
     safe_title = "".join(c if c.isalnum() or c in "._- " else "_" for c in title).strip()
-    filename = f"SFG_Report_{safe_title}.html"
+    filename = f"SFG_Report_{safe_title}.docx"
 
-    # Convert markdown to styled HTML
-    html = _markdown_to_html_doc(report.markdown, title, report)
+    # Generate DOCX
+    docx_bytes = _markdown_to_docx(report.markdown, title, report)
 
     return Response(
-        content=html.encode("utf-8"),
-        media_type="text/html; charset=utf-8",
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
         },
     )
 
 
-def _markdown_to_html_doc(markdown: str, title: str, report) -> str:
-    """Convert markdown report to a beautiful standalone HTML document."""
+def _markdown_to_docx(markdown: str, title: str, report) -> bytes:
+    """Convert markdown report to a styled DOCX document."""
+    import io
     import re
+    from docx import Document
+    from docx.shared import Inches, Pt, RGBColor, Cm
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT
 
-    # Basic markdown → HTML conversion
-    html_body = markdown
+    doc = Document()
 
-    # Headings
-    html_body = re.sub(r'^### (.+)$', r'<h3>\1</h3>', html_body, flags=re.MULTILINE)
-    html_body = re.sub(r'^## (.+)$', r'<h2>\1</h2>', html_body, flags=re.MULTILINE)
-    html_body = re.sub(r'^# (.+)$', r'<h1>\1</h1>', html_body, flags=re.MULTILINE)
+    # Page setup
+    section = doc.sections[0]
+    section.top_margin = Cm(2)
+    section.bottom_margin = Cm(2)
+    section.left_margin = Cm(2.5)
+    section.right_margin = Cm(2.5)
 
-    # Bold and italic
-    html_body = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', html_body)
-    html_body = re.sub(r'\*(.+?)\*', r'<em>\1</em>', html_body)
+    # Default font
+    style = doc.styles['Normal']
+    style.font.name = 'Calibri'
+    style.font.size = Pt(11)
+    style.paragraph_format.space_after = Pt(6)
 
-    # Blockquotes
-    html_body = re.sub(r'^> (.+)$', r'<blockquote>\1</blockquote>', html_body, flags=re.MULTILINE)
+    # Heading styles
+    for lvl in range(1, 4):
+        h_style = doc.styles[f'Heading {lvl}']
+        h_style.font.name = 'Calibri'
+        h_style.font.color.rgb = RGBColor(0x4a, 0x3a, 0xc7)  # Purple
 
-    # Tables
-    def convert_table(match):
-        rows = match.group(0).strip().split('\n')
-        html_rows = []
-        for i, row in enumerate(rows):
-            cells = [c.strip() for c in row.split('|') if c.strip()]
-            if all(set(c) <= set('-: ') for c in cells):
-                continue  # skip separator
-            tag = 'th' if i == 0 else 'td'
-            html_rows.append('<tr>' + ''.join(f'<{tag}>{c}</{tag}>' for c in cells) + '</tr>')
-        return '<table>' + ''.join(html_rows) + '</table>'
-
-    html_body = re.sub(r'(\|.+\|[\n]?)+', convert_table, html_body)
-
-    # Lists
-    html_body = re.sub(r'^- (.+)$', r'<li>\1</li>', html_body, flags=re.MULTILINE)
-    html_body = re.sub(r'(<li>.*</li>\n?)+', r'<ul>\g<0></ul>', html_body)
-
-    # Horizontal rules
-    html_body = re.sub(r'^---+$', '<hr>', html_body, flags=re.MULTILINE)
-
-    # Line breaks
-    html_body = html_body.replace('\n\n', '</p><p>')
-    html_body = html_body.replace('\n', '<br>')
-    html_body = f'<p>{html_body}</p>'
-
-    # Metrics summary
-    metrics_html = ""
+    # Add metrics table at top if available
     if report:
-        risk = report.risk_score or 0
-        sent = report.sentiment_avg or 0
-        vir = report.virality_score or 0
-        contr = report.controversy_score or 0
-        metrics_html = f"""
-        <div class="metrics">
-            <div class="metric"><div class="metric-val">{risk:.2f}</div><div class="metric-lbl">Risk Score</div></div>
-            <div class="metric"><div class="metric-val">{sent:.2f}</div><div class="metric-lbl">Sentiment</div></div>
-            <div class="metric"><div class="metric-val">{vir:.2f}</div><div class="metric-lbl">Virality</div></div>
-            <div class="metric"><div class="metric-val">{contr:.2f}</div><div class="metric-lbl">Controversy</div></div>
-        </div>
-        """
+        metrics_data = [
+            ("Risk Score", f"{report.risk_score or 0:.2f}"),
+            ("Sentiment", f"{report.sentiment_avg or 0:.2f}"),
+            ("Virality", f"{report.virality_score or 0:.2f}"),
+            ("Controversy", f"{report.controversy_score or 0:.2f}"),
+        ]
+        table = doc.add_table(rows=2, cols=4)
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.style = 'Light Shading Accent 1'
+        for i, (label, value) in enumerate(metrics_data):
+            # Header row
+            cell = table.rows[0].cells[i]
+            cell.text = label
+            for p in cell.paragraphs:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                for run in p.runs:
+                    run.font.size = Pt(9)
+                    run.font.bold = True
+            # Value row
+            cell = table.rows[1].cells[i]
+            cell.text = value
+            for p in cell.paragraphs:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                for run in p.runs:
+                    run.font.size = Pt(16)
+                    run.font.bold = True
+                    run.font.color.rgb = RGBColor(0x4a, 0x3a, 0xc7)
+        doc.add_paragraph()  # spacer
 
-    return f"""<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SFG Report — {title}</title>
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-    * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-    body {{ font-family: 'Inter', sans-serif; background: #0f0f1a; color: #e0e0e8; padding: 40px; line-height: 1.7; max-width: 900px; margin: 0 auto; }}
-    h1 {{ font-size: 1.8em; margin: 30px 0 16px; color: #fff; border-bottom: 2px solid #6c5ce7; padding-bottom: 8px; }}
-    h2 {{ font-size: 1.4em; margin: 28px 0 12px; color: #a29bfe; }}
-    h3 {{ font-size: 1.15em; margin: 20px 0 8px; color: #ddd; }}
-    p {{ margin: 8px 0; }}
-    strong {{ color: #fff; }}
-    blockquote {{ border-left: 3px solid #6c5ce7; padding: 10px 16px; margin: 12px 0; background: rgba(108,92,231,0.1); border-radius: 0 8px 8px 0; font-style: italic; }}
-    table {{ width: 100%; border-collapse: collapse; margin: 16px 0; }}
-    th, td {{ padding: 10px 14px; text-align: left; border-bottom: 1px solid #2d2d44; }}
-    th {{ background: #1a1a2e; color: #a29bfe; font-weight: 600; font-size: 0.85em; text-transform: uppercase; }}
-    tr:hover {{ background: rgba(108,92,231,0.05); }}
-    ul {{ padding-left: 24px; margin: 8px 0; }}
-    li {{ margin: 4px 0; }}
-    hr {{ border: none; border-top: 1px solid #2d2d44; margin: 30px 0; }}
-    .metrics {{ display: flex; gap: 16px; margin: 24px 0; }}
-    .metric {{ flex: 1; background: #1a1a2e; border-radius: 12px; padding: 20px; text-align: center; border: 1px solid #2d2d44; }}
-    .metric-val {{ font-size: 1.8em; font-weight: 700; color: #6c5ce7; }}
-    .metric-lbl {{ font-size: 0.75em; text-transform: uppercase; color: #888; margin-top: 4px; letter-spacing: 1px; }}
-    .footer {{ text-align: center; margin-top: 40px; padding: 20px; color: #555; font-size: 0.8em; border-top: 1px solid #2d2d44; }}
-    @media print {{
-        body {{ background: #fff; color: #333; padding: 20px; }}
-        h1 {{ color: #333; border-bottom-color: #6c5ce7; }}
-        h2 {{ color: #6c5ce7; }}
-        h3 {{ color: #444; }}
-        blockquote {{ background: #f5f3ff; }}
-        th {{ background: #f0f0f5; color: #6c5ce7; }}
-        .metric {{ background: #f5f3ff; border-color: #ddd; }}
-        .metric-val {{ color: #6c5ce7; }}
-        strong {{ color: #333; }}
-        tr:hover {{ background: none; }}
-    }}
-</style>
-</head>
-<body>
-{metrics_html}
-{html_body}
-<div class="footer">
-    Отчёт сгенерирован платформой <strong>Synthetic Focus Group (SFG)</strong><br>
-    Данные локализованы · Соответствие 152-ФЗ
-</div>
-</body>
-</html>"""
+    # Parse markdown line by line
+    lines = markdown.split('\n')
+    current_table_rows = []
+    in_table = False
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Skip empty lines
+        if not stripped:
+            if in_table and current_table_rows:
+                _add_table_to_doc(doc, current_table_rows)
+                current_table_rows = []
+                in_table = False
+            continue
+
+        # Table rows
+        if stripped.startswith('|') and stripped.endswith('|'):
+            cells = [c.strip() for c in stripped.split('|') if c.strip() != '']
+            # Skip separator rows
+            if all(set(c) <= set('-: ') for c in cells):
+                continue
+            current_table_rows.append(cells)
+            in_table = True
+            continue
+
+        # Flush table if we were in one
+        if in_table and current_table_rows:
+            _add_table_to_doc(doc, current_table_rows)
+            current_table_rows = []
+            in_table = False
+
+        # Headings
+        if stripped.startswith('### '):
+            doc.add_heading(stripped[4:], level=3)
+        elif stripped.startswith('## '):
+            doc.add_heading(stripped[3:], level=2)
+        elif stripped.startswith('# '):
+            doc.add_heading(stripped[2:], level=1)
+        # Horizontal rule
+        elif stripped.startswith('---'):
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(12)
+            p.paragraph_format.space_after = Pt(12)
+            run = p.add_run('─' * 60)
+            run.font.color.rgb = RGBColor(0xCC, 0xCC, 0xCC)
+            run.font.size = Pt(8)
+        # Blockquote
+        elif stripped.startswith('>'):
+            text = stripped.lstrip('> ').strip()
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Cm(1)
+            run = p.add_run(f'│ {text}')
+            run.italic = True
+            run.font.color.rgb = RGBColor(0x66, 0x66, 0x88)
+        # List items
+        elif stripped.startswith('- '):
+            text = stripped[2:]
+            p = doc.add_paragraph(style='List Bullet')
+            _add_formatted_text(p, text)
+        # Regular paragraph
+        else:
+            p = doc.add_paragraph()
+            _add_formatted_text(p, stripped)
+
+    # Flush remaining table
+    if current_table_rows:
+        _add_table_to_doc(doc, current_table_rows)
+
+    # Footer
+    doc.add_paragraph()
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = p.add_run('Отчёт сгенерирован платформой Synthetic Focus Group (SFG)')
+    run.font.size = Pt(8)
+    run.font.color.rgb = RGBColor(0x99, 0x99, 0x99)
+    p2 = doc.add_paragraph()
+    p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run2 = p2.add_run('Данные локализованы · Соответствие 152-ФЗ')
+    run2.font.size = Pt(8)
+    run2.font.color.rgb = RGBColor(0x99, 0x99, 0x99)
+
+    # Save to bytes
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
+def _add_formatted_text(paragraph, text: str):
+    """Add text with bold/italic markdown formatting to a paragraph."""
+    import re
+    parts = re.split(r'(\*\*.*?\*\*|\*.*?\*)', text)
+    for part in parts:
+        if part.startswith('**') and part.endswith('**'):
+            run = paragraph.add_run(part[2:-2])
+            run.bold = True
+        elif part.startswith('*') and part.endswith('*'):
+            run = paragraph.add_run(part[1:-1])
+            run.italic = True
+        else:
+            paragraph.add_run(part)
+
+
+def _add_table_to_doc(doc, rows: list[list[str]]):
+    """Add a markdown table to the DOCX document."""
+    from docx.shared import Pt, RGBColor
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+
+    if not rows:
+        return
+    col_count = max(len(r) for r in rows)
+    table = doc.add_table(rows=len(rows), cols=col_count)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.style = 'Light Shading Accent 1'
+
+    for i, row in enumerate(rows):
+        for j, cell_text in enumerate(row):
+            if j < col_count:
+                cell = table.rows[i].cells[j]
+                cell.text = cell_text
+                for p in cell.paragraphs:
+                    for run in p.runs:
+                        run.font.size = Pt(9)
+                        if i == 0:
+                            run.font.bold = True
+    doc.add_paragraph()  # spacer
 
 
 @router.post("/{sim_id}/inject")

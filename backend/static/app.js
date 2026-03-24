@@ -436,7 +436,7 @@ document.getElementById('download-report-btn')?.addEventListener('click', async 
         const res = await api(`/simulations/${currentSimId}/report/download`);
         if (!res.ok) throw new Error('Failed to download');
         const blob = await res.blob();
-        const filename = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] || 'SFG_Report.md';
+        const filename = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] || 'SFG_Report.docx';
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
