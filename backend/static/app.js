@@ -109,9 +109,10 @@ async function loadProjects() {
     // Update stats
     document.getElementById('stat-projects').textContent = projects.length;
 
-    // Count simulations and reports
+    // Count simulations and reports, build activity feed
     let totalSims = 0;
     let totalReports = 0;
+    const allSims = [];
     for (const p of projects) {
         try {
             const simRes = await api(`/projects/${p.id}/simulations`);
@@ -119,11 +120,47 @@ async function loadProjects() {
                 const sims = await simRes.json();
                 totalSims += sims.length;
                 totalReports += sims.filter(s => s.status === 'completed').length;
+                sims.forEach(s => allSims.push({ ...s, projectTitle: p.title, projectId: p.id }));
             }
         } catch {}
     }
     document.getElementById('stat-sims').textContent = totalSims;
     document.getElementById('stat-reports').textContent = totalReports;
+
+    // Render activity feed
+    const actSection = document.getElementById('activity-section');
+    const actList = document.getElementById('activity-list');
+    if (allSims.length > 0) {
+        actSection.classList.remove('hidden');
+        allSims.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        actList.innerHTML = allSims.slice(0, 5).map(s => {
+            const statusMap = {
+                completed: { icon: '✅', label: 'Готово', cls: 'completed' },
+                running: { icon: '⏳', label: 'В процессе', cls: 'running' },
+                failed: { icon: '❌', label: 'Ошибка', cls: 'failed' },
+                pending: { icon: '🕐', label: 'В очереди', cls: 'pending' },
+            };
+            const st = statusMap[s.status] || statusMap.pending;
+            const date = new Date(s.created_at).toLocaleDateString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+            const agents = s.config?.num_agents || '30';
+            return `
+                <div class="activity-item" data-project="${s.projectId}">
+                    <div class="activity-icon ${st.cls}">${st.icon}</div>
+                    <div class="activity-body">
+                        <div class="activity-title">${esc(s.projectTitle)}</div>
+                        <div class="activity-meta">${st.label} · ${agents} агентов · ${date}</div>
+                    </div>
+                    <span class="activity-status ${st.cls}">${st.label}</span>
+                </div>
+            `;
+        }).join('');
+        actList.querySelectorAll('.activity-item').forEach(item => {
+            item.style.cursor = 'pointer';
+            item.addEventListener('click', () => openProject(item.dataset.project));
+        });
+    } else {
+        actSection.classList.add('hidden');
+    }
 
     if (projects.length === 0) {
         list.classList.add('hidden');
