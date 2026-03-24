@@ -126,7 +126,7 @@ async def download_report(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Download report as Markdown file."""
+    """Download report as styled HTML file (printable as PDF via browser)."""
     from fastapi.responses import Response
 
     await _get_user_simulation(sim_id, user.id, db)
@@ -140,15 +140,132 @@ async def download_report(
     project = await db.get(Project, sim.project_id) if sim else None
     title = project.title if project else "report"
     safe_title = "".join(c if c.isalnum() or c in "._- " else "_" for c in title).strip()
-    filename = f"SFG_Report_{safe_title}.md"
+    filename = f"SFG_Report_{safe_title}.html"
+
+    # Convert markdown to styled HTML
+    html = _markdown_to_html_doc(report.markdown, title, report)
 
     return Response(
-        content=report.markdown.encode("utf-8"),
-        media_type="text/markdown; charset=utf-8",
+        content=html.encode("utf-8"),
+        media_type="text/html; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
         },
     )
+
+
+def _markdown_to_html_doc(markdown: str, title: str, report) -> str:
+    """Convert markdown report to a beautiful standalone HTML document."""
+    import re
+
+    # Basic markdown → HTML conversion
+    html_body = markdown
+
+    # Headings
+    html_body = re.sub(r'^### (.+)$', r'<h3>\1</h3>', html_body, flags=re.MULTILINE)
+    html_body = re.sub(r'^## (.+)$', r'<h2>\1</h2>', html_body, flags=re.MULTILINE)
+    html_body = re.sub(r'^# (.+)$', r'<h1>\1</h1>', html_body, flags=re.MULTILINE)
+
+    # Bold and italic
+    html_body = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', html_body)
+    html_body = re.sub(r'\*(.+?)\*', r'<em>\1</em>', html_body)
+
+    # Blockquotes
+    html_body = re.sub(r'^> (.+)$', r'<blockquote>\1</blockquote>', html_body, flags=re.MULTILINE)
+
+    # Tables
+    def convert_table(match):
+        rows = match.group(0).strip().split('\n')
+        html_rows = []
+        for i, row in enumerate(rows):
+            cells = [c.strip() for c in row.split('|') if c.strip()]
+            if all(set(c) <= set('-: ') for c in cells):
+                continue  # skip separator
+            tag = 'th' if i == 0 else 'td'
+            html_rows.append('<tr>' + ''.join(f'<{tag}>{c}</{tag}>' for c in cells) + '</tr>')
+        return '<table>' + ''.join(html_rows) + '</table>'
+
+    html_body = re.sub(r'(\|.+\|[\n]?)+', convert_table, html_body)
+
+    # Lists
+    html_body = re.sub(r'^- (.+)$', r'<li>\1</li>', html_body, flags=re.MULTILINE)
+    html_body = re.sub(r'(<li>.*</li>\n?)+', r'<ul>\g<0></ul>', html_body)
+
+    # Horizontal rules
+    html_body = re.sub(r'^---+$', '<hr>', html_body, flags=re.MULTILINE)
+
+    # Line breaks
+    html_body = html_body.replace('\n\n', '</p><p>')
+    html_body = html_body.replace('\n', '<br>')
+    html_body = f'<p>{html_body}</p>'
+
+    # Metrics summary
+    metrics_html = ""
+    if report:
+        risk = report.risk_score or 0
+        sent = report.sentiment_avg or 0
+        vir = report.virality_score or 0
+        contr = report.controversy_score or 0
+        metrics_html = f"""
+        <div class="metrics">
+            <div class="metric"><div class="metric-val">{risk:.2f}</div><div class="metric-lbl">Risk Score</div></div>
+            <div class="metric"><div class="metric-val">{sent:.2f}</div><div class="metric-lbl">Sentiment</div></div>
+            <div class="metric"><div class="metric-val">{vir:.2f}</div><div class="metric-lbl">Virality</div></div>
+            <div class="metric"><div class="metric-val">{contr:.2f}</div><div class="metric-lbl">Controversy</div></div>
+        </div>
+        """
+
+    return f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SFG Report — {title}</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+    body {{ font-family: 'Inter', sans-serif; background: #0f0f1a; color: #e0e0e8; padding: 40px; line-height: 1.7; max-width: 900px; margin: 0 auto; }}
+    h1 {{ font-size: 1.8em; margin: 30px 0 16px; color: #fff; border-bottom: 2px solid #6c5ce7; padding-bottom: 8px; }}
+    h2 {{ font-size: 1.4em; margin: 28px 0 12px; color: #a29bfe; }}
+    h3 {{ font-size: 1.15em; margin: 20px 0 8px; color: #ddd; }}
+    p {{ margin: 8px 0; }}
+    strong {{ color: #fff; }}
+    blockquote {{ border-left: 3px solid #6c5ce7; padding: 10px 16px; margin: 12px 0; background: rgba(108,92,231,0.1); border-radius: 0 8px 8px 0; font-style: italic; }}
+    table {{ width: 100%; border-collapse: collapse; margin: 16px 0; }}
+    th, td {{ padding: 10px 14px; text-align: left; border-bottom: 1px solid #2d2d44; }}
+    th {{ background: #1a1a2e; color: #a29bfe; font-weight: 600; font-size: 0.85em; text-transform: uppercase; }}
+    tr:hover {{ background: rgba(108,92,231,0.05); }}
+    ul {{ padding-left: 24px; margin: 8px 0; }}
+    li {{ margin: 4px 0; }}
+    hr {{ border: none; border-top: 1px solid #2d2d44; margin: 30px 0; }}
+    .metrics {{ display: flex; gap: 16px; margin: 24px 0; }}
+    .metric {{ flex: 1; background: #1a1a2e; border-radius: 12px; padding: 20px; text-align: center; border: 1px solid #2d2d44; }}
+    .metric-val {{ font-size: 1.8em; font-weight: 700; color: #6c5ce7; }}
+    .metric-lbl {{ font-size: 0.75em; text-transform: uppercase; color: #888; margin-top: 4px; letter-spacing: 1px; }}
+    .footer {{ text-align: center; margin-top: 40px; padding: 20px; color: #555; font-size: 0.8em; border-top: 1px solid #2d2d44; }}
+    @media print {{
+        body {{ background: #fff; color: #333; padding: 20px; }}
+        h1 {{ color: #333; border-bottom-color: #6c5ce7; }}
+        h2 {{ color: #6c5ce7; }}
+        h3 {{ color: #444; }}
+        blockquote {{ background: #f5f3ff; }}
+        th {{ background: #f0f0f5; color: #6c5ce7; }}
+        .metric {{ background: #f5f3ff; border-color: #ddd; }}
+        .metric-val {{ color: #6c5ce7; }}
+        strong {{ color: #333; }}
+        tr:hover {{ background: none; }}
+    }}
+</style>
+</head>
+<body>
+{metrics_html}
+{html_body}
+<div class="footer">
+    Отчёт сгенерирован платформой <strong>Synthetic Focus Group (SFG)</strong><br>
+    Данные локализованы · Соответствие 152-ФЗ
+</div>
+</body>
+</html>"""
 
 
 @router.post("/{sim_id}/inject")
