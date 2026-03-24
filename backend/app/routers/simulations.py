@@ -232,7 +232,7 @@ def _markdown_to_docx(markdown: str, title: str, report) -> bytes:
             continue
 
         # Table rows
-        if stripped.startswith('|') and stripped.endswith('|'):
+        if stripped.startswith('|') and stripped.endswith('|') and stripped.count('|') >= 3:
             cells = [c.strip() for c in stripped.split('|') if c.strip() != '']
             # Skip separator rows
             if all(set(c) <= set('-: ') for c in cells):
@@ -247,38 +247,49 @@ def _markdown_to_docx(markdown: str, title: str, report) -> bytes:
             current_table_rows = []
             in_table = False
 
-        # Headings
-        if stripped.startswith('### '):
-            doc.add_heading(stripped[4:], level=3)
-        elif stripped.startswith('## '):
-            doc.add_heading(stripped[3:], level=2)
-        elif stripped.startswith('# '):
-            doc.add_heading(stripped[2:], level=1)
-        # Horizontal rule
-        elif stripped.startswith('---'):
+        try:
+            # Headings
+            if stripped.startswith('### '):
+                doc.add_heading(stripped[4:], level=3)
+            elif stripped.startswith('## '):
+                doc.add_heading(stripped[3:], level=2)
+            elif stripped.startswith('# '):
+                doc.add_heading(stripped[2:], level=1)
+            # Horizontal rules (─ or ═ or —  or ---)
+            elif stripped.startswith('---') or stripped.startswith('───') or stripped.startswith('═══'):
+                p = doc.add_paragraph()
+                p.paragraph_format.space_before = Pt(12)
+                p.paragraph_format.space_after = Pt(12)
+                run = p.add_run('─' * 60)
+                run.font.color.rgb = RGBColor(0xCC, 0xCC, 0xCC)
+                run.font.size = Pt(8)
+            # Blockquotes (> or │)
+            elif stripped.startswith('>') or stripped.startswith('│'):
+                text = stripped.lstrip('>│ ').strip()
+                if text:
+                    p = doc.add_paragraph()
+                    p.paragraph_format.left_indent = Cm(1)
+                    run = p.add_run(f'│ {text}')
+                    run.italic = True
+                    run.font.color.rgb = RGBColor(0x66, 0x66, 0x88)
+            # Numbered list items
+            elif re.match(r'^\d+\.\s', stripped):
+                text = re.sub(r'^\d+\.\s*', '', stripped)
+                p = doc.add_paragraph(style='List Bullet')
+                _add_formatted_text(p, text)
+            # Bullet list items
+            elif stripped.startswith('- '):
+                text = stripped[2:]
+                p = doc.add_paragraph(style='List Bullet')
+                _add_formatted_text(p, text)
+            # Regular paragraph
+            else:
+                p = doc.add_paragraph()
+                _add_formatted_text(p, stripped)
+        except Exception as e:
+            # Don't let a single bad line crash the whole document
             p = doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(12)
-            p.paragraph_format.space_after = Pt(12)
-            run = p.add_run('─' * 60)
-            run.font.color.rgb = RGBColor(0xCC, 0xCC, 0xCC)
-            run.font.size = Pt(8)
-        # Blockquote
-        elif stripped.startswith('>'):
-            text = stripped.lstrip('> ').strip()
-            p = doc.add_paragraph()
-            p.paragraph_format.left_indent = Cm(1)
-            run = p.add_run(f'│ {text}')
-            run.italic = True
-            run.font.color.rgb = RGBColor(0x66, 0x66, 0x88)
-        # List items
-        elif stripped.startswith('- '):
-            text = stripped[2:]
-            p = doc.add_paragraph(style='List Bullet')
-            _add_formatted_text(p, text)
-        # Regular paragraph
-        else:
-            p = doc.add_paragraph()
-            _add_formatted_text(p, stripped)
+            p.add_run(stripped)
 
     # Flush remaining table
     if current_table_rows:
