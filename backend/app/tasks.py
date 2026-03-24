@@ -131,10 +131,16 @@ async def _run_pipeline(simulation_id: str):
             await db.commit()
 
             engine = AsyncioEngine()
+
+            async def update_progress(round_num, max_rounds):
+                sim.total_rounds = round_num
+                await db.commit()
+
             result = await engine.run(
                 profiles=agent_profiles,
                 document_text=project.document_text,
                 config=config,
+                on_round_complete=update_progress,
             )
             total_tokens += result.total_tokens
 
@@ -223,5 +229,192 @@ async def _run_pipeline(simulation_id: str):
         except Exception as e:
             sim.status = SimulationStatus.FAILED
             sim.error_message = str(e)[:1000]
+            await db.commit()
+            raise
+
+
+@celery_app.task(bind=True, max_retries=1)
+def inject_message(self, simulation_id: str, message: str, additional_rounds: int = 3):
+    """Inject a user message into a completed simulation and run additional rounds."""
+    _run_async(_run_injection(simulation_id, message, additional_rounds))
+
+
+async def _run_injection(simulation_id: str, message: str, additional_rounds: int):
+    Session = _get_async_session()
+
+    async with Session() as db:
+        # Load simulation
+        sim = await db.get(Simulation, simulation_id)
+        if not sim or sim.status != SimulationStatus.COMPLETED:
+            return
+
+        try:
+            sim.status = SimulationStatus.SIMULATING
+            await db.commit()
+
+            # Load project
+            from app.models import Project
+            project = await db.get(Project, sim.project_id)
+            if not project or not project.document_text:
+                raise ValueError("No document text in project")
+
+            # Load agents from DB → AgentProfile
+            agents_result = await db.execute(select(Agent).where(Agent.simulation_id == simulation_id))
+            agents = agents_result.scalars().all()
+            agent_profiles = [
+                AgentProfile(
+                    id=a.id, name=a.name, role=a.role,
+                    personality=a.personality or "",
+                    background=a.background or "",
+                    communication_style=a.communication_style or "",
+                    initial_stance=a.initial_stance or "",
+                    decision_model=a.decision_model or "",
+                    is_llm_driven=a.is_llm_driven,
+                )
+                for a in agents
+            ]
+            agents_map = {a.id: a.name for a in agents}
+
+            # Load existing actions → AgentAction
+            actions_result = await db.execute(
+                select(Action).where(Action.simulation_id == simulation_id).order_by(Action.round_num)
+            )
+            db_actions = actions_result.scalars().all()
+            existing_actions = [
+                AgentAction(
+                    agent_id=a.agent_id,
+                    agent_name=agents_map.get(a.agent_id, "?"),
+                    round_num=a.round_num,
+                    action_type=a.action_type,
+                    content=a.content or "",
+                    target_agent_id=a.target_agent_id,
+                    sentiment=a.sentiment or "neutral",
+                    tokens_used=a.tokens_used or 0,
+                )
+                for a in db_actions
+            ]
+
+            # Run injection
+            engine = AsyncioEngine()
+            result = await engine.continue_with_injection(
+                profiles=agent_profiles,
+                document_text=project.document_text,
+                existing_actions=existing_actions,
+                injection_message=message,
+                additional_rounds=additional_rounds,
+            )
+
+            # Save new actions to DB
+            for action in result.actions:
+                # Skip __moderator__ agent_id for FK constraint — save with a special approach
+                if action.agent_id == "__moderator__":
+                    # Store as a system action: use first agent's ID but mark as injection
+                    db_action = Action(
+                        simulation_id=simulation_id,
+                        agent_id=agents[0].id,  # use first agent as placeholder
+                        round_num=action.round_num,
+                        action_type="injection",
+                        content=action.content,
+                        target_agent_id=None,
+                        sentiment="neutral",
+                        tokens_used=0,
+                    )
+                else:
+                    db_action = Action(
+                        simulation_id=simulation_id,
+                        agent_id=action.agent_id,
+                        round_num=action.round_num,
+                        action_type=action.action_type,
+                        content=action.content,
+                        target_agent_id=action.target_agent_id,
+                        sentiment=action.sentiment,
+                        tokens_used=action.tokens_used,
+                    )
+                db.add(db_action)
+            await db.commit()
+
+            # Update round count
+            sim.total_rounds = (sim.total_rounds or 0) + result.total_rounds
+
+            # Re-run analysis on ALL actions (old + new)
+            sim.status = SimulationStatus.ANALYZING
+            await db.commit()
+
+            all_actions_result = await db.execute(
+                select(Action).where(Action.simulation_id == simulation_id).order_by(Action.round_num)
+            )
+            all_db_actions = all_actions_result.scalars().all()
+            all_actions_data = [
+                {
+                    "agent_id": a.agent_id,
+                    "agent_name": agents_map.get(a.agent_id, "💡 Модератор" if a.action_type == "injection" else "?"),
+                    "round_num": a.round_num,
+                    "action_type": a.action_type,
+                    "content": a.content,
+                    "sentiment": a.sentiment,
+                }
+                for a in all_db_actions
+            ]
+
+            analysis, tok = await analyze_discussion(
+                actions=all_actions_data,
+                total_agents=len(agent_profiles),
+                total_rounds=sim.total_rounds,
+                early_stopped=False,
+            )
+
+            # Re-generate report
+            sim.status = SimulationStatus.GENERATING_REPORT
+            await db.commit()
+
+            agents_data = [
+                {"id": p.id, "name": p.name, "role": p.role, "initial_stance": p.initial_stance}
+                for p in agent_profiles
+            ]
+
+            report_md, tok2 = await generate_report(
+                document_text=project.document_text,
+                analysis=analysis,
+                actions=all_actions_data,
+                agents=agents_data,
+                total_rounds=sim.total_rounds,
+                early_stopped=False,
+            )
+
+            # Update or create report
+            existing_report_result = await db.execute(
+                select(Report).where(Report.simulation_id == simulation_id)
+            )
+            existing_report = existing_report_result.scalar_one_or_none()
+            if existing_report:
+                existing_report.markdown = report_md
+                existing_report.risk_score = analysis.get("risk_score")
+                existing_report.sentiment_avg = analysis.get("sentiment_avg")
+                existing_report.virality_score = analysis.get("virality_score")
+                existing_report.controversy_score = analysis.get("controversy_score")
+                existing_report.key_findings = analysis.get("key_findings")
+                existing_report.recommendations = analysis.get("recommendations")
+            else:
+                report = Report(
+                    simulation_id=simulation_id,
+                    markdown=report_md,
+                    risk_score=analysis.get("risk_score"),
+                    sentiment_avg=analysis.get("sentiment_avg"),
+                    virality_score=analysis.get("virality_score"),
+                    controversy_score=analysis.get("controversy_score"),
+                    key_findings=analysis.get("key_findings"),
+                    recommendations=analysis.get("recommendations"),
+                    tokens_used=tok + tok2,
+                )
+                db.add(report)
+
+            # Done
+            sim.status = SimulationStatus.COMPLETED
+            sim.token_usage = (sim.token_usage or 0) + result.total_tokens + tok + tok2
+            await db.commit()
+
+        except Exception as e:
+            sim.status = SimulationStatus.COMPLETED  # Revert to completed, not failed
+            sim.error_message = f"Injection error: {str(e)[:500]}"
             await db.commit()
             raise

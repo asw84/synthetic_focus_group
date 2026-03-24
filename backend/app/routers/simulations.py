@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Simulation, Agent, Action, Report, Project
-from app.schemas import SimulationOut, SimulationStatus, AgentOut, ActionOut, ReportOut
+from app.schemas import SimulationOut, SimulationStatus, AgentOut, ActionOut, ReportOut, InjectRequest
 
 router = APIRouter(prefix="/api/simulations", tags=["simulations"])
 
@@ -88,7 +88,8 @@ async def get_actions(
 
     return [
         ActionOut(
-            id=a.id, agent_id=a.agent_id, agent_name=agents_map.get(a.agent_id, "?"),
+            id=a.id, agent_id=a.agent_id,
+            agent_name="💡 Модератор" if a.action_type == "injection" else agents_map.get(a.agent_id, "?"),
             round_num=a.round_num, action_type=a.action_type, content=a.content,
             target_agent_id=a.target_agent_id, sentiment=a.sentiment,
         )
@@ -117,6 +118,32 @@ async def get_report(
         key_findings=report.key_findings, recommendations=report.recommendations,
         created_at=report.created_at,
     )
+
+
+@router.post("/{sim_id}/inject")
+async def inject(
+    sim_id: str,
+    body: InjectRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Inject a user message into a completed simulation → runs additional rounds."""
+    sim = await _get_user_simulation(sim_id, user.id, db)
+
+    if sim.status != "completed":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Simulation must be completed to inject. Current status: {sim.status}",
+        )
+
+    if not body.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    # Dispatch Celery task
+    from app.tasks import inject_message
+    inject_message.delay(sim_id, body.message.strip(), body.additional_rounds)
+
+    return {"status": "injection_started", "simulation_id": sim_id, "message": body.message}
 
 
 async def _get_user_simulation(sim_id: str, user_id: str, db: AsyncSession) -> Simulation:

@@ -339,6 +339,7 @@
                             <!-- Tabs -->
                             <div class="results-tabs">
                                 <button class="results-tab active" data-panel="report">📋 Отчёт</button>
+                                <button class="results-tab" data-panel="visualization">📊 Визуализация</button>
                                 <button class="results-tab" data-panel="agents">👥 Агенты</button>
                                 <button class="results-tab" data-panel="discussion">💬 Дискуссия</button>
                             </div>
@@ -347,12 +348,37 @@
                                 <div id="panel-report" class="results-panel active">
                                     <div id="report-content" class="report-markdown"></div>
                                 </div>
+                                <div id="panel-visualization" class="results-panel">
+                                    <div class="viz-section">
+                                        <h4 class="viz-title">📈 Динамика сентимента по раундам</h4>
+                                        <div class="viz-canvas-wrap">
+                                            <canvas id="viz-timeline"></canvas>
+                                        </div>
+                                    </div>
+                                    <div class="viz-section">
+                                        <h4 class="viz-title">🕸️ Граф взаимодействий агентов</h4>
+                                        <div class="viz-canvas-wrap viz-canvas-tall">
+                                            <canvas id="viz-graph"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
                                 <div id="panel-agents" class="results-panel">
                                     <div id="agents-list" class="agents-grid"></div>
                                 </div>
                                 <div id="panel-discussion" class="results-panel">
                                     <div id="discussion-list" class="discussion-feed"></div>
                                 </div>
+                            </div>
+
+                            <!-- Injection form -->
+                            <div id="inject-form" class="inject-form hidden">
+                                <h4 class="inject-title">💡 Вмешаться в дискуссию</h4>
+                                <p class="text-muted text-sm" style="margin-bottom: 12px;">Добавьте вопрос, идею или контекст — агенты обсудят это в 3 дополнительных раундах</p>
+                                <div class="inject-input-row">
+                                    <input type="text" id="inject-message" class="inject-input" placeholder="Например: А что если снизить цену вдвое?" />
+                                    <button id="inject-send" class="btn btn-primary">⚡ Отправить</button>
+                                </div>
+                                <div id="inject-status" class="inject-status hidden"></div>
                             </div>
 
                             <div class="text-muted text-sm" id="results-meta" style="padding: 12px 0; text-align: center;"></div>
@@ -380,6 +406,10 @@
         </div>
     </div>
 
+    <!-- Viz Tooltip -->
+    <div id="viz-tooltip" class="viz-tooltip"></div>
+
+    <script src="/viz.js"></script>
     <script src="/app.js"></script>
 </body>
 </html>

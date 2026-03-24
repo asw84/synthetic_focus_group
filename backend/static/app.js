@@ -330,10 +330,15 @@ async function pollStatus(simId) {
 
 // === Results ===
 async function showResults(simId) {
+    currentSimId = simId;
     document.getElementById('step-progress').classList.add('hidden');
     document.getElementById('step-launch').style.display = 'none';
     document.getElementById('step-upload').style.display = 'none';
     document.getElementById('step-results').classList.remove('hidden');
+    document.getElementById('inject-form')?.classList.remove('hidden');
+
+    let allActions = [];
+    let allAgents = [];
 
     // Load report
     const reportRes = await api(`/simulations/${simId}/report`);
@@ -356,6 +361,7 @@ async function showResults(simId) {
     const agentsRes = await api(`/simulations/${simId}/agents`);
     if (agentsRes.ok) {
         const agents = await agentsRes.json();
+        allAgents = agents;
         document.getElementById('results-meta').textContent = `${agents.length} агентов · Симуляция #${simId.slice(0,8)}`;
 
         document.getElementById('agents-list').innerHTML = agents.map(a => `
@@ -372,6 +378,7 @@ async function showResults(simId) {
     const actionsRes = await api(`/simulations/${simId}/actions`);
     if (actionsRes.ok) {
         const actions = await actionsRes.json();
+        allActions = actions;
         const feed = document.getElementById('discussion-list');
         let html = '';
         let lastRound = -1;
@@ -392,6 +399,15 @@ async function showResults(simId) {
         }
         feed.innerHTML = html || '<p class="text-muted" style="text-align:center;padding:40px">Нет сообщений</p>';
     }
+
+    // === Render Visualizations ===
+    if (allActions.length > 0 && allAgents.length > 0 && typeof renderVisualizations === 'function') {
+        // Store for re-render on tab switch
+        window._vizActions = allActions;
+        window._vizAgents = allAgents;
+        // Small delay to ensure panel is in DOM before canvas measures
+        setTimeout(() => renderVisualizations(allActions, allAgents), 100);
+    }
 }
 
 // === Result Tabs ===
@@ -401,8 +417,81 @@ document.querySelectorAll('.results-tab').forEach(tab => {
         document.querySelectorAll('.results-panel').forEach(p => p.classList.remove('active'));
         tab.classList.add('active');
         document.getElementById(`panel-${tab.dataset.panel}`).classList.add('active');
+
+        // Re-render visualizations when tab becomes visible
+        if (tab.dataset.panel === 'visualization' && typeof renderVisualizations === 'function') {
+            setTimeout(() => {
+                if (window._vizActions && window._vizAgents) {
+                    renderVisualizations(window._vizActions, window._vizAgents);
+                }
+            }, 50);
+        }
     });
 });
+
+// === Injection ===
+let currentSimId = null;
+
+document.getElementById('inject-send')?.addEventListener('click', async () => {
+    const input = document.getElementById('inject-message');
+    const message = input.value.trim();
+    if (!message || !currentSimId) return;
+
+    const statusEl = document.getElementById('inject-status');
+    const sendBtn = document.getElementById('inject-send');
+
+    sendBtn.disabled = true;
+    statusEl.className = 'inject-status running';
+    statusEl.textContent = '⏳ Отправляю агентам...';
+    statusEl.classList.remove('hidden');
+
+    try {
+        const res = await api(`/simulations/${currentSimId}/inject`, {
+            method: 'POST',
+            json: { message, additional_rounds: 3 },
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || JSON.stringify(err) || 'Injection failed');
+        }
+
+        statusEl.textContent = '💬 Агенты обсуждают... (~1-3 мин)';
+
+        // Poll for completion
+        const pollInterval = setInterval(async () => {
+            const statusRes = await api(`/simulations/${currentSimId}/status`);
+            if (statusRes.ok) {
+                const data = await statusRes.json();
+                statusEl.textContent = data.progress_message;
+
+                if (data.status === 'completed') {
+                    clearInterval(pollInterval);
+                    statusEl.className = 'inject-status done';
+                    statusEl.textContent = '✅ Готово! Обновляю результаты...';
+                    sendBtn.disabled = false;
+                    input.value = '';
+
+                    setTimeout(() => {
+                        showResults(currentSimId);
+                        statusEl.classList.add('hidden');
+                    }, 1000);
+                }
+            }
+        }, 3000);
+    } catch (e) {
+        statusEl.className = 'inject-status';
+        statusEl.style.background = 'var(--danger-bg)';
+        statusEl.style.color = 'var(--danger)';
+        statusEl.textContent = `❌ ${e.message}`;
+        sendBtn.disabled = false;
+    }
+});
+
+document.getElementById('inject-message')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('inject-send')?.click();
+});
+
 
 // === Helpers ===
 function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }

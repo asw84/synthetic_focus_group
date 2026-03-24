@@ -66,6 +66,11 @@ class SimulationStart(BaseModel):
     config: Optional[SimulationConfig] = None
 
 
+class InjectRequest(BaseModel):
+    message: str
+    additional_rounds: int = 3
+
+
 class SimulationOut(BaseModel):
     id: str
     project_id: str

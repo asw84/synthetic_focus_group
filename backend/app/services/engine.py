@@ -98,6 +98,23 @@ You may change your mind if convinced.
 
 Respond with JSON only."""
 
+INJECTION_PROMPT = """Here is the document being discussed:
+
+{document_text}
+
+=== Discussion so far ===
+{feed_summary}
+===
+
+⚡ NEW INPUT FROM MODERATOR/CLIENT:
+"{injection_message}"
+
+This is Round {round_num}. The moderator just introduced new information or a question.
+React to this new input in the context of the ongoing discussion.
+You can: respond directly to the moderator's point, change your opinion, raise concerns, or build on it.
+
+Respond with JSON only."""
+
 
 class SwarmEngine(ABC):
     """Abstract base class for swarm engines. Phase 2: OpenClawEngine."""
@@ -183,6 +200,134 @@ class AsyncioEngine(SwarmEngine):
                     break
 
         return result
+
+    async def continue_with_injection(
+        self,
+        profiles: list[AgentProfile],
+        document_text: str,
+        existing_actions: list[AgentAction],
+        injection_message: str,
+        additional_rounds: int = 3,
+    ) -> SimulationResult:
+        """Continue simulation with an injected user message.
+
+        Rebuilds shared_feed from existing actions, adds the injection,
+        then runs additional rounds where agents react to the new input.
+        """
+        result = SimulationResult()
+
+        # Rebuild shared_feed from existing actions
+        shared_feed: list[AgentAction] = [
+            a for a in existing_actions if a.action_type != "observe"
+        ]
+
+        # Determine starting round
+        start_round = max((a.round_num for a in existing_actions), default=0) + 1
+
+        # Inject the user message as a special system entry in the feed
+        injection_entry = AgentAction(
+            agent_id="__moderator__",
+            agent_name="💡 Модератор",
+            round_num=start_round,
+            action_type="injection",
+            content=injection_message,
+            sentiment="neutral",
+            tokens_used=0,
+        )
+        shared_feed.append(injection_entry)
+        result.actions.append(injection_entry)
+
+        doc_excerpt = document_text[:2000]
+
+        for round_offset in range(additional_rounds):
+            round_num = start_round + round_offset
+
+            # All LLM-driven agents participate in injection rounds
+            active = [p for p in profiles if p.is_llm_driven]
+
+            # After the first injection round, some may skip
+            if round_offset > 0:
+                participate_count = max(3, int(len(active) * random.uniform(0.5, 0.9)))
+                active = random.sample(active, min(participate_count, len(active)))
+
+            tasks = [
+                self._agent_act_injection(
+                    agent, doc_excerpt, shared_feed, round_num,
+                    injection_message if round_offset == 0 else None,
+                )
+                for agent in active
+            ]
+            round_actions = await asyncio.gather(*tasks, return_exceptions=True)
+
+            for action in round_actions:
+                if isinstance(action, Exception):
+                    continue
+                shared_feed.append(action)
+                result.actions.append(action)
+                result.total_tokens += action.tokens_used
+
+            result.total_rounds = round_offset + 1
+
+        return result
+
+    async def _agent_act_injection(
+        self,
+        agent: AgentProfile,
+        document_text: str,
+        shared_feed: list[AgentAction],
+        round_num: int,
+        injection_message: str | None = None,
+    ) -> AgentAction:
+        """Agent action for injection rounds — uses INJECTION_PROMPT for the first round."""
+        system = AGENT_SYSTEM_PROMPT.format(
+            name=agent.name,
+            role=agent.role,
+            personality=agent.personality,
+            background=agent.background,
+            communication_style=agent.communication_style,
+            initial_stance=agent.initial_stance,
+            decision_model=agent.decision_model,
+        )
+
+        feed_summary = self._format_feed(shared_feed, last_n=15)
+
+        if injection_message:
+            prompt = INJECTION_PROMPT.format(
+                document_text=document_text,
+                feed_summary=feed_summary,
+                injection_message=injection_message,
+                round_num=round_num,
+            )
+        else:
+            prompt = ROUND_N_PROMPT.format(
+                document_text=document_text,
+                prev_round=round_num - 1,
+                feed_summary=feed_summary,
+                round_num=round_num,
+            )
+
+        async with self._semaphore:
+            response, tokens = await call_cheap(prompt=prompt, system=system)
+
+        action_data = self._parse_agent_response(response)
+
+        target_id = None
+        if action_data.get("target"):
+            for a in shared_feed:
+                if a.agent_name.lower() in action_data["target"].lower():
+                    target_id = a.agent_id
+                    break
+
+        return AgentAction(
+            agent_id=agent.id,
+            agent_name=agent.name,
+            round_num=round_num,
+            action_type=action_data.get("action_type", "post"),
+            content=action_data.get("content", response[:200]),
+            target_agent_id=target_id,
+            sentiment=action_data.get("sentiment", "neutral"),
+            tokens_used=tokens,
+        )
 
     async def _agent_act(
         self,
