@@ -138,8 +138,39 @@ def _clean_report(text: str) -> str:
 
 def _select_highlights(actions: list[dict], max_count: int = 20) -> str:
     """Select most notable actions for the report."""
+    # Prompt-leak patterns to filter out
+    LEAK_PATTERNS = [
+        "мне нужно отреагировать как",
+        "мне нужно ответить как",
+        "я должен ответить как",
+        "я должна ответить как",
+        "как [имя]",
+        "мне нужно реагировать",
+        "в роли ",
+        "я играю роль",
+    ]
+
     scored = []
     for a in actions:
+        content = a.get("content", "")
+        # Skip prompt leaks
+        content_lower = content.lower()
+        if any(p in content_lower for p in LEAK_PATTERNS):
+            # Try to salvage content after the leak
+            for p in LEAK_PATTERNS:
+                idx = content_lower.find(p)
+                if idx >= 0:
+                    # Find end of leaked part (usually ends with period or newline)
+                    rest = content[idx:]
+                    dot_idx = rest.find(".")
+                    if dot_idx > 0 and dot_idx < len(rest) - 1:
+                        content = content[:idx] + rest[dot_idx + 1:].strip()
+                    else:
+                        content = content[:idx].strip()
+                    break
+            if len(content) < 10:
+                continue
+
         score = 0
         if a.get("sentiment") == "negative":
             score += 3
@@ -147,9 +178,9 @@ def _select_highlights(actions: list[dict], max_count: int = 20) -> str:
             score += 1
         if a.get("action_type") == "reply":
             score += 2
-        if a.get("content") and len(a["content"]) > 50:
+        if content and len(content) > 50:
             score += 1
-        scored.append((score, a))
+        scored.append((score, {**a, "content": content}))
 
     scored.sort(key=lambda x: x[0], reverse=True)
     top = [a for _, a in scored[:max_count]]
