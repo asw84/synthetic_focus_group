@@ -167,7 +167,12 @@ async def _generate_batch(
     audience_context: str = "АУДИТОРИЯ: Разнообразное население России.",
 ) -> tuple[list[dict], int]:
     """Generate a single batch of personas."""
-    response, tokens = await call_cheap(
+    from app.llm import call_llm
+    from app.config import get_settings
+    s = get_settings()
+
+    # Use enough tokens for structured JSON output (400 is way too few for 10 personas)
+    response, tokens = await call_llm(
         prompt=PERSONA_PROMPT.format(
             count=count,
             entities_json=json.dumps(entities_json, ensure_ascii=False, indent=2),
@@ -177,24 +182,56 @@ async def _generate_batch(
             audience_context=audience_context,
         ),
         system="Ты — социолог и психолог-эксперт. Создавай реалистичных, разнообразных персон с русскими именами. Всегда отвечай валидным JSON.",
+        model=s.agent_llm,
         temperature=0.9,
+        max_tokens=3000,
     )
 
-    # Parse JSON
+    # Robust JSON parsing
     cleaned = response.strip()
     if cleaned.startswith("```"):
         lines = cleaned.split("\n")
-        cleaned = "\n".join(lines[1:-1])
+        cleaned = "\n".join(lines[1:])
+        if cleaned.rstrip().endswith("```"):
+            cleaned = cleaned.rstrip()[:-3]
+        cleaned = cleaned.strip()
 
-    try:
-        profiles = json.loads(cleaned)
-        if isinstance(profiles, dict):
-            profiles = [profiles]
-    except json.JSONDecodeError:
-        # Fallback for this batch
+    profiles = _parse_json_array(cleaned)
+    if profiles is None:
+        print(f"[PERSONAS] Batch {batch_num} JSON parse failed. Response[:300]: {response[:300]}")
         profiles = [_fallback_profile(i, i >= count - silent_count) for i in range(count)]
 
     return profiles, tokens
+
+
+def _parse_json_array(text: str) -> list[dict] | None:
+    """Try to parse JSON array from text with multiple strategies."""
+    # Strategy 1: direct parse
+    try:
+        result = json.loads(text)
+        if isinstance(result, dict):
+            return [result]
+        if isinstance(result, list):
+            return result
+    except json.JSONDecodeError:
+        pass
+
+    # Strategy 2: find [ ... ] in text
+    start = text.find('[')
+    if start >= 0:
+        depth = 0
+        for i, ch in enumerate(text[start:], start):
+            if ch == '[':
+                depth += 1
+            elif ch == ']':
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(text[start:i + 1])
+                    except json.JSONDecodeError:
+                        break
+
+    return None
 
 
 def _fallback_profile(idx: int, is_silent: bool = False) -> dict:
