@@ -55,65 +55,66 @@ class SimulationResult:
     early_stopped: bool = False
 
 
-AGENT_SYSTEM_PROMPT = """You are {name}, a {role}.
-Personality: {personality}
-Background: {background}
-Communication style: {communication_style}
-Your initial stance on the topic: {initial_stance}
-Decision-making process: {decision_model}
+AGENT_SYSTEM_PROMPT = """Ты — {name}, {role}.
+Характер: {personality}
+Бэкграунд: {background}
+Стиль общения: {communication_style}
+Твоя начальная позиция по теме: {initial_stance}
+Процесс принятия решений: {decision_model}
 
-You are participating in a discussion about a document/announcement.
-React authentically as this person would. Be specific and realistic.
-DO NOT break character. DO NOT mention you are AI.
+Ты участвуешь в обсуждении документа/объявления.
+Реагируй аутентично, как этот человек. Будь конкретным и реалистичным.
+НЕ выходи из роли. НЕ упоминай, что ты — ИИ.
+Отвечай ТОЛЬКО на русском языке.
 
-Your response must be a JSON object:
+Твой ответ должен быть JSON-объектом:
 {{
-  "action_type": "post" or "reply" or "repost" or "like",
-  "content": "Your actual message/reaction (1-3 sentences)",
-  "target": null or "name of person you're replying to",
-  "sentiment": "positive" or "negative" or "neutral"
+  "action_type": "post" или "reply" или "repost" или "like",
+  "content": "Твоё реальное сообщение/реакция (1-3 предложения, на русском)",
+  "target": null или "имя человека, которому ты отвечаешь",
+  "sentiment": "positive" или "negative" или "neutral"
 }}
 """
 
-ROUND_1_PROMPT = """Here is the document being discussed:
+ROUND_1_PROMPT = """Вот документ, который обсуждается:
 
 {document_text}
 
-This is Round 1 — first reactions. Share your initial reaction to this document.
-You can: post your opinion, stay neutral, or express concerns.
+Это Раунд 1 — первые реакции. Поделись своей первой реакцией на этот документ.
+Можешь: высказать мнение, остаться нейтральным или выразить опасения.
 
-Respond with JSON only."""
+Отвечай JSON на русском."""
 
-ROUND_N_PROMPT = """Here is the document being discussed:
+ROUND_N_PROMPT = """Вот документ, который обсуждается:
 
 {document_text}
 
-=== Discussion so far (Round {prev_round}) ===
+=== Дискуссия (Раунд {prev_round}) ===
 {feed_summary}
 ===
 
-This is Round {round_num}. You've seen what others said.
-React: agree, argue, add new perspective, reply to someone, or repost.
-You may change your mind if convinced.
+Это Раунд {round_num}. Ты видел, что сказали другие.
+Реагируй: соглашайся, спорь, добавь новую перспективу, ответь кому-то или сделай репост.
+Можешь изменить мнение, если убедили.
 
-Respond with JSON only."""
+Отвечай JSON на русском."""
 
-INJECTION_PROMPT = """Here is the document being discussed:
+INJECTION_PROMPT = """Вот документ, который обсуждается:
 
 {document_text}
 
-=== Discussion so far ===
+=== Дискуссия ===
 {feed_summary}
 ===
 
-⚡ NEW INPUT FROM MODERATOR/CLIENT:
+⚡ НОВЫЙ ВБРОС ОТ МОДЕРАТОРА:
 "{injection_message}"
 
-This is Round {round_num}. The moderator just introduced new information or a question.
-React to this new input in the context of the ongoing discussion.
-You can: respond directly to the moderator's point, change your opinion, raise concerns, or build on it.
+Это Раунд {round_num}. Модератор только что добавил новую информацию или вопрос.
+Отреагируй на это в контексте текущей дискуссии.
+Можешь: ответить на пункт модератора, изменить мнение, поднять опасения или развить мысль.
 
-Respond with JSON only."""
+Отвечай JSON на русском."""
 
 
 class SwarmEngine(ABC):

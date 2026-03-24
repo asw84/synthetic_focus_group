@@ -120,6 +120,37 @@ async def get_report(
     )
 
 
+@router.get("/{sim_id}/report/download")
+async def download_report(
+    sim_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Download report as Markdown file."""
+    from fastapi.responses import Response
+
+    await _get_user_simulation(sim_id, user.id, db)
+    result = await db.execute(select(Report).where(Report.simulation_id == sim_id))
+    report = result.scalar_one_or_none()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not ready yet")
+
+    # Get project title for filename
+    sim = await db.get(Simulation, sim_id)
+    project = await db.get(Project, sim.project_id) if sim else None
+    title = project.title if project else "report"
+    safe_title = "".join(c if c.isalnum() or c in "._- " else "_" for c in title).strip()
+    filename = f"SFG_Report_{safe_title}.md"
+
+    return Response(
+        content=report.markdown.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
 @router.post("/{sim_id}/inject")
 async def inject(
     sim_id: str,

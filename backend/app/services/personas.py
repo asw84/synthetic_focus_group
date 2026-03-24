@@ -7,55 +7,80 @@ import asyncio
 import json
 from app.llm import call_cheap
 
-PERSONA_PROMPT = """Based on this document analysis, generate {count} diverse synthetic people who would react to this content.
+PERSONA_PROMPT = """На основе анализа документа создай {count} разнообразных синтетических персон, которые будут реагировать на этот контент.
 
-DOCUMENT ANALYSIS:
+АНАЛИЗ ДОКУМЕНТА:
 {entities_json}
 
-ORIGINAL TEXT (first 1500 chars):
+ОРИГИНАЛЬНЫЙ ТЕКСТ (первые 1500 символов):
 {document_excerpt}
 
 {audience_context}
 
-Requirements:
-- Create a DIVERSE spectrum: supporters, neutrals, skeptics, experts, ordinary people
-- Roles to use: {roles_hint}
-- {silent_count} of them should be "observers" (people who read but rarely comment)
-- Each person must feel REAL with specific background and personality
-- Include a "decision_model" — how they process information before reacting
+Требования:
+- Создай РАЗНООБРАЗНЫЙ спектр: сторонники, нейтральные, скептики, эксперты, обычные люди
+- Используй роли: {roles_hint}
+- {silent_count} из них должны быть "наблюдателями" (читают, но редко комментируют)
+- Каждый человек должен ощущаться РЕАЛЬНЫМ с конкретным бэкграундом и характером
+- Включи "decision_model" — как они обрабатывают информацию перед реакцией
+- Давай РУССКИЕ имена и фамилии (Иванова Мария, Петров Сергей и т.д.)
+- Указывай возраст и город проживания в background
 
-Return a JSON array of objects:
+Верни JSON-массив объектов:
 [
   {{
-    "name": "Full name",
+    "name": "Имя Фамилия",
     "age": 35,
-    "role": "Journalist / Analyst / Student / Business owner / Housewife / etc.",
-    "personality": "2-3 key traits (e.g., skeptical, detail-oriented, impulsive)",
-    "background": "1-2 sentences about their life and expertise",
-    "communication_style": "How they communicate (ironic, formal, emotional, etc.)",
+    "role": "Журналист / Аналитик / Студент / Предприниматель / Домохозяйка и т.д.",
+    "personality": "2-3 ключевых качества (напр., скептичный, дотошный, импульсивный)",
+    "background": "1-2 предложения о жизни и экспертизе. Город, опыт работы.",
+    "communication_style": "Как общается (ирония, формализм, эмоциональность и т.д.)",
     "initial_stance": "positive / negative / neutral / curious",
-    "decision_model": "How they form opinions (e.g., 'research first, then decide' or 'gut feeling')",
+    "decision_model": "Как формирует мнение (напр., 'сначала изучает, потом решает' или 'по ощущениям')",
     "is_llm_driven": true
   }}
 ]
 
-For observers, set is_llm_driven to false and add a note in personality like "quiet observer, rarely comments".
+Для наблюдателей установи is_llm_driven в false и добавь заметку в personality: "тихий наблюдатель, редко комментирует".
 
-Return ONLY valid JSON array, no markdown, no explanation."""
+Верни ТОЛЬКО валидный JSON-массив, без markdown, без объяснений."""
 
 
-# Pool of roles split into 3 batches for diversity
+# Pool of roles split into 3 batches for diversity (Russian)
 ROLE_BATCHES = [
-    "Journalist, Business Analyst, Student, Manager, Startup Founder, HR Director, Parent, Investor, Teacher, Retiree",
-    "Engineer, Marketing Specialist, Activist, Doctor, IT Specialist, Lawyer, Small Business Owner, Freelancer, Designer, Scientist",
-    "Blogger, Government Official, Student, Sales Manager, Farmer, Accountant, Factory Worker, Taxi Driver, Entrepreneur, Consultant",
+    "Журналист, Бизнес-аналитик, Студент, Менеджер, Стартапер, HR-директор, Родитель, Инвестор, Преподаватель, Пенсионер",
+    "Инженер, Маркетолог, Активист, Врач, IT-специалист, Юрист, Предприниматель малого бизнеса, Фрилансер, Дизайнер, Учёный",
+    "Блогер, Госслужащий, Студент, Менеджер по продажам, Фермер, Бухгалтер, Рабочий, Таксист, Предприниматель, Консультант",
+]
+
+# Russian names for fallback
+FALLBACK_NAMES = [
+    "Ковалёва Анна", "Петров Дмитрий", "Смирнова Елена", "Козлов Андрей",
+    "Новикова Ольга", "Морозов Сергей", "Волкова Мария", "Соколов Алексей",
+    "Лебедева Ирина", "Попов Николай", "Фёдорова Татьяна", "Орлов Михаил",
+    "Виноградова Светлана", "Захаров Павел", "Кузнецова Наталья", "Егоров Виктор",
+    "Макарова Юлия", "Белов Артём", "Данилова Полина", "Тимофеев Илья",
+    "Степанова Ксения", "Романов Владимир", "Григорьева Алиса", "Никитин Максим",
+    "Медведева Екатерина", "Калинин Роман", "Семёнова Дарья", "Воронов Антон",
+    "Павлова Анастасия", "Комаров Денис",
+]
+
+FALLBACK_ROLES = [
+    ("Журналист", "скептичная, дотошная", "negative", "Москва"),
+    ("Бизнес-аналитик", "аналитичный, сдержанный", "neutral", "Санкт-Петербург"),
+    ("Студент", "любопытный, открытый", "curious", "Казань"),
+    ("Менеджер", "прагматичная, результат-ориентированная", "neutral", "Екатеринбург"),
+    ("Активист", "страстный, убеждённый", "negative", "Новосибирск"),
+    ("Пенсионер", "опытный, рассудительная", "neutral", "Нижний Новгород"),
+    ("Маркетолог", "креативная, открытая новому", "positive", "Москва"),
+    ("Инженер", "логичный, системный", "neutral", "Самара"),
 ]
 
 
 def _build_audience_context(audience_config: dict | None) -> str:
     """Build audience targeting prompt section from config, enriched with real demographic data."""
     if not audience_config:
-        return "AUDIENCE: General diverse population."
+        return "АУДИТОРИЯ: Разнообразное население России."
     
     # Import real demographic data
     from app.services.demographic_data import get_demographic_context
@@ -66,7 +91,7 @@ def _build_audience_context(audience_config: dict | None) -> str:
     # Add custom user context if provided
     custom = audience_config.get("custom_context")
     if custom:
-        demographic_context += f"\n\n🎯 CUSTOM TARGETING: {custom}"
+        demographic_context += f"\n\n🎯 ДОПОЛНИТЕЛЬНЫЙ КОНТЕКСТ: {custom}"
     
     return demographic_context
 
@@ -139,7 +164,7 @@ async def _generate_batch(
     silent_count: int,
     roles_hint: str,
     batch_num: int,
-    audience_context: str = "AUDIENCE: General diverse population.",
+    audience_context: str = "АУДИТОРИЯ: Разнообразное население России.",
 ) -> tuple[list[dict], int]:
     """Generate a single batch of personas."""
     response, tokens = await call_cheap(
@@ -151,7 +176,7 @@ async def _generate_batch(
             roles_hint=roles_hint,
             audience_context=audience_context,
         ),
-        system="You are a sociologist and psychologist expert. Create realistic, diverse personas. Always respond with valid JSON only.",
+        system="Ты — социолог и психолог-эксперт. Создавай реалистичных, разнообразных персон с русскими именами. Всегда отвечай валидным JSON.",
         temperature=0.9,
     )
 
@@ -173,25 +198,18 @@ async def _generate_batch(
 
 
 def _fallback_profile(idx: int, is_silent: bool = False) -> dict:
-    roles = [
-        ("Journalist", "skeptical", "negative"),
-        ("Business Analyst", "analytical", "neutral"),
-        ("Student", "curious", "positive"),
-        ("Manager", "pragmatic", "neutral"),
-        ("Activist", "passionate", "negative"),
-        ("Retiree", "experienced", "neutral"),
-        ("Marketing Specialist", "creative", "positive"),
-        ("Engineer", "logical", "neutral"),
-    ]
-    role_info = roles[idx % len(roles)]
+    role_info = FALLBACK_ROLES[idx % len(FALLBACK_ROLES)]
+    name = FALLBACK_NAMES[idx % len(FALLBACK_NAMES)]
+    age = 25 + (idx * 3) % 40
+    
     return {
-        "name": f"Person {idx + 1}",
-        "age": 25 + (idx * 3) % 40,
+        "name": name,
+        "age": age,
         "role": role_info[0],
-        "personality": role_info[1] + (", quiet observer" if is_silent else ""),
-        "background": f"A {role_info[0].lower()} with relevant experience.",
-        "communication_style": "silent" if is_silent else "direct",
+        "personality": role_info[1] + (", тихий наблюдатель" if is_silent else ""),
+        "background": f"{role_info[0]} из {role_info[3]}, {age} лет. Имеет профильный опыт.",
+        "communication_style": "молчаливый" if is_silent else "прямой",
         "initial_stance": role_info[2],
-        "decision_model": "evaluate then decide",
+        "decision_model": "анализирует, потом решает",
         "is_llm_driven": not is_silent,
     }

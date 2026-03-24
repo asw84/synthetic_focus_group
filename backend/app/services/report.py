@@ -2,44 +2,59 @@
 
 from app.llm import call_smart
 
-REPORT_PROMPT = """Generate a comprehensive focus group report in Markdown format.
+REPORT_SYSTEM = """Ты — профессиональный аналитик маркетинговых исследований.
+Твоя задача — писать структурированные аналитические отчёты на русском языке.
+Используй Markdown-форматирование, эмодзи и таблицы для наглядности.
+НИКОГДА не пиши свои мысли, рассуждения или план работы.
+СРАЗУ начинай с заголовка отчёта. Не используй вводных фраз вроде "Давайте создадим" или "Вот отчёт".
+Пиши ТОЛЬКО на русском языке."""
 
-ORIGINAL DOCUMENT (excerpt):
+REPORT_PROMPT = """Напиши профессиональный аналитический отчёт фокус-группы в формате Markdown.
+
+ИСХОДНЫЙ ДОКУМЕНТ (фрагмент):
 {document_excerpt}
 
-ANALYSIS METRICS:
+МЕТРИКИ АНАЛИЗА:
 {analysis_json}
 
-DISCUSSION HIGHLIGHTS (most notable actions):
+КЛЮЧЕВЫЕ ВЫСКАЗЫВАНИЯ УЧАСТНИКОВ:
 {highlights}
 
-Generate a professional report with these sections:
+УЧАСТНИКИ (всего {total_agents}, раундов: {total_rounds}, ранняя остановка: {early_stopped}):
+{agents_table}
+
+Структура отчёта (СТРОГО следуй этой структуре):
 
 # 📊 Отчёт синтетической фокус-группы
 
-## Параметры симуляции
-(agents count, rounds, early stop info)
+## 🎯 Параметры симуляции
+Таблица: количество агентов, раунды, early stop.
 
-## Ключевые метрики
-(risk score, sentiment, virality, controversy — as visual indicators)
+## 📈 Ключевые метрики
+Risk Score, Sentiment, Virality, Controversy — с визуальными индикаторами 🔴🟡🟢.
+Таблица распределения тональности (позитив / негатив / нейтрал).
 
-## Ключевые находки
-(3-5 findings with supporting quotes from agents)
+## 🔍 Ключевые находки
+3-5 находок с прямыми цитатами участников (выделяй цитаты через > блоки).
 
-## Топ рисков
-(2-3 risks with agent quotes and severity)
+## ⚠️ Топ рисков
+2-3 риска с цитатами участников и оценкой серьёзности.
 
-## Хронология обсуждения
-(brief timeline of how sentiment evolved round by round)
+## 📅 Хронология обсуждения
+Краткое описание эволюции мнений по раундам. Кто менял позицию и почему.
 
-## Рекомендации
-(3-5 actionable recommendations based on findings)
+## ✅ Рекомендации
+3-5 конкретных actionable рекомендаций с обоснованием.
 
-## Приложение: участники
-(table of agents with their roles and final stances)
+## 📋 Приложение: участники
+Таблица всех активных участников с их ролями, начальной и финальной позицией.
 
-Write in Russian. Use emoji for visual appeal. Include actual quotes from agents.
-Make it look professional and actionable for a PR/marketing director."""
+ВАЖНО:
+- Пиши ТОЛЬКО на русском языке
+- Используй реальные имена участников из данных (НЕ "Person 1", а настоящие имена)
+- Цитируй конкретные высказывания участников
+- Начинай СРАЗУ с заголовка "# 📊 Отчёт синтетической фокус-группы"
+- НЕ пиши вступление, план или рассуждения"""
 
 
 async def generate_report(
@@ -68,21 +83,61 @@ async def generate_report(
             document_excerpt=document_text[:2000],
             analysis_json=json.dumps(analysis, ensure_ascii=False, indent=2),
             highlights=highlights,
+            agents_table=agent_table,
+            total_agents=len(agents),
+            total_rounds=total_rounds,
+            early_stopped="Да" if early_stopped else "Нет",
         ),
-        system="You are a professional research report writer. Write in Russian. Create visually appealing Markdown reports with emoji, tables, and clear structure.",
+        system=REPORT_SYSTEM,
         temperature=0.4,
     )
 
+    # Clean up any chain-of-thought leakage
+    response = _clean_report(response)
+
     # Append agent table if not already included
-    if "## Приложение" not in response:
-        response += f"\n\n## Приложение: участники\n\n{agent_table}"
+    if "## Приложение" not in response and "## 📋" not in response:
+        response += f"\n\n## 📋 Приложение: участники\n\n{agent_table}"
 
     return response, tokens
 
 
+def _clean_report(text: str) -> str:
+    """Remove chain-of-thought and meta-commentary from LLM output."""
+    lines = text.split("\n")
+    cleaned = []
+    started = False
+    
+    for line in lines:
+        # Skip everything before the first heading
+        if not started:
+            if line.strip().startswith("#"):
+                started = True
+                cleaned.append(line)
+            continue
+        cleaned.append(line)
+    
+    result = "\n".join(cleaned) if cleaned else text
+    
+    # Remove common LLM preambles
+    preambles = [
+        "Вот отчёт", "Давайте создадим", "Я создам", "Подготовлю",
+        "Here is", "Let me", "I'll create", "Based on the",
+        "The user wants", "I will generate",
+    ]
+    for p in preambles:
+        if result.strip().startswith(p):
+            # Find first heading
+            idx = result.find("#")
+            if idx > 0:
+                result = result[idx:]
+            break
+    
+    return result.strip()
+
+
 def _select_highlights(actions: list[dict], max_count: int = 20) -> str:
     """Select most notable actions for the report."""
-    # Prioritize: negative sentiment, replies, early and late rounds
     scored = []
     for a in actions:
         score = 0
@@ -111,13 +166,17 @@ def _select_highlights(actions: list[dict], max_count: int = 20) -> str:
 
 
 def _format_agent_table(agents: list[dict], actions: list[dict]) -> str:
-    """Format agent summary as Markdown table."""
-    lines = ["| Имя | Роль | Позиция | Активность |", "|-----|------|---------|------------|"]
+    """Format agent summary as Markdown table. Exclude silent observers with 0 messages."""
+    lines = ["| Имя | Роль | Нач. позиция | Сообщений |", "|-----|------|-------------|-----------|"]
 
     for ag in agents:
-        agent_actions = [a for a in actions if a.get("agent_id") == ag.get("id") and a.get("action_type") != "observe"]
+        agent_actions = [a for a in actions if a.get("agent_id") == ag.get("id") and a.get("action_type") not in ("observe", None)]
         activity = len(agent_actions)
+        # Skip silent observers with 0 messages
+        if activity == 0:
+            continue
         stance = ag.get("initial_stance", "neutral")
-        lines.append(f"| {ag.get('name', '?')} | {ag.get('role', '?')} | {stance} | {activity} сообщ. |")
+        stance_emoji = {"positive": "🟢", "negative": "🔴", "neutral": "⚪", "curious": "🟡"}.get(stance, "⚪")
+        lines.append(f"| {ag.get('name', '?')} | {ag.get('role', '?')} | {stance_emoji} {stance} | {activity} |")
 
     return "\n".join(lines)

@@ -429,6 +429,27 @@ document.querySelectorAll('.results-tab').forEach(tab => {
     });
 });
 
+// === Download Report ===
+document.getElementById('download-report-btn')?.addEventListener('click', async () => {
+    if (!currentSimId) return;
+    try {
+        const res = await api(`/simulations/${currentSimId}/report/download`);
+        if (!res.ok) throw new Error('Failed to download');
+        const blob = await res.blob();
+        const filename = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] || 'SFG_Report.md';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        console.error('Download error:', err);
+    }
+});
+
 // === Injection ===
 let currentSimId = null;
 
