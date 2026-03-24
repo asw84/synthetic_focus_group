@@ -139,19 +139,43 @@ async def download_report(
     sim = await db.get(Simulation, sim_id)
     project = await db.get(Project, sim.project_id) if sim else None
     title = project.title if project else "report"
-    safe_title = "".join(c if c.isalnum() or c in "._- " else "_" for c in title).strip()
+    # Transliterate to ASCII for Content-Disposition header
+    safe_title = _transliterate(title)
     filename = f"SFG_Report_{safe_title}.docx"
 
     # Generate DOCX
     docx_bytes = _markdown_to_docx(report.markdown, title, report)
 
+    from urllib.parse import quote
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(f'SFG_Report_{title}.docx')}",
         },
     )
+
+
+def _transliterate(text: str) -> str:
+    """Transliterate Cyrillic to ASCII for safe filenames."""
+    _map = {
+        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
+        'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+        'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+        'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch',
+        'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
+    }
+    result = []
+    for c in text:
+        low = c.lower()
+        if low in _map:
+            mapped = _map[low]
+            result.append(mapped.upper() if c.isupper() else mapped)
+        elif c.isascii() and (c.isalnum() or c in '._- '):
+            result.append(c)
+        else:
+            result.append('_')
+    return ''.join(result).strip() or 'report'
 
 
 def _markdown_to_docx(markdown: str, title: str, report) -> bytes:
