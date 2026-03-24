@@ -155,9 +155,9 @@ class AsyncioEngine(SwarmEngine):
             active = [p for p in profiles if p.is_llm_driven]
             silent = [p for p in profiles if not p.is_llm_driven]
 
-            # Some active agents may skip a round (randomness)
+            # Some active agents may skip a round (randomness) — but only after R1
             if round_num > 1:
-                participate_count = max(3, int(len(active) * random.uniform(0.5, 0.9)))
+                participate_count = max(5, int(len(active) * random.uniform(0.7, 0.95)))
                 active = random.sample(active, min(participate_count, len(active)))
 
             # Parallel LLM calls for active agents

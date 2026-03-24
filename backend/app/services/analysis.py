@@ -3,44 +3,52 @@
 import json
 from app.llm import call_smart
 
-ANALYSIS_PROMPT = """Analyze this focus group discussion log and provide quantitative metrics.
+ANALYSIS_SYSTEM = """Ты — аналитик маркетинговых исследований.
+Анализируешь дискуссии фокус-групп и выдаёшь количественные метрики.
+Отвечай ТОЛЬКО валидным JSON, без markdown, без комментариев, без ```."""
 
-DISCUSSION LOG:
+ANALYSIS_PROMPT = """Проанализируй лог дискуссии фокус-группы и выдай количественные метрики.
+
+ЛОГ ДИСКУССИИ:
 {actions_log}
 
-Total agents: {total_agents}
-Total rounds: {total_rounds}
-Early stopped: {early_stopped}
+Всего агентов: {total_agents}
+Всего раундов: {total_rounds}
+Ранняя остановка: {early_stopped}
 
-Analyze and return a JSON object:
+Проанализируй и верни JSON-объект (ТОЛЬКО JSON, без пояснений):
 {{
-  "risk_score": 0.0 to 1.0 (how risky is this content based on reactions),
-  "sentiment_avg": -1.0 to 1.0 (average sentiment, -1=very negative, 1=very positive),
-  "virality_score": 0.0 to 1.0 (likelihood of being shared/discussed widely),
-  "controversy_score": 0.0 to 1.0 (how polarizing the reactions are),
+  "risk_score": число от 0.0 до 1.0 (насколько рискован контент по реакциям, 0=безопасно, 1=очень рискованно),
+  "sentiment_avg": число от -1.0 до 1.0 (средний сентимент, -1=очень негативно, 1=очень позитивно),
+  "virality_score": число от 0.0 до 1.0 (вероятность широкого обсуждения),
+  "controversy_score": число от 0.0 до 1.0 (насколько поляризованы реакции),
   "key_findings": [
-    "Finding 1 with supporting evidence",
-    "Finding 2",
-    "Finding 3"
+    "Находка 1 с доказательством из дискуссии",
+    "Находка 2",
+    "Находка 3"
   ],
   "recommendations": [
-    "Actionable recommendation 1",
-    "Recommendation 2",
-    "Recommendation 3"
+    "Конкретная рекомендация 1",
+    "Рекомендация 2",
+    "Рекомендация 3"
   ],
   "top_risks": [
-    "Risk 1 with quote",
-    "Risk 2"
+    "Риск 1 с цитатой",
+    "Риск 2"
   ],
   "sentiment_breakdown": {{
-    "positive_pct": 0.0 to 100.0,
-    "negative_pct": 0.0 to 100.0,
-    "neutral_pct": 0.0 to 100.0
+    "positive_pct": число от 0 до 100,
+    "negative_pct": число от 0 до 100,
+    "neutral_pct": число от 0 до 100
   }},
-  "topic_clusters": ["topic 1", "topic 2", "topic 3"]
+  "topic_clusters": ["тема 1", "тема 2", "тема 3"]
 }}
 
-Return ONLY valid JSON."""
+ВАЖНО:
+- Метрики должны отражать РЕАЛЬНОЕ содержание дискуссии, а не быть по умолчанию 0.5
+- Посчитай sentiment_breakdown из реальных меток сентимента в логе
+- risk_score оценивай по содержанию критики и рисков
+- Верни ТОЛЬКО JSON"""
 
 
 def format_actions_for_analysis(actions: list[dict]) -> str:
@@ -49,15 +57,64 @@ def format_actions_for_analysis(actions: list[dict]) -> str:
     for a in actions:
         if a.get("action_type") == "observe":
             continue
-        line = f"[Round {a['round_num']}] {a.get('agent_name', 'Unknown')} ({a.get('sentiment', '?')})"
-        if a.get("action_type") == "reply":
-            line += f" → replied: {a.get('content', '')}"
-        elif a.get("action_type") == "repost":
-            line += f" ♻️ reposted: {a.get('content', '')}"
+        name = a.get('agent_name', 'Unknown')
+        sentiment = a.get('sentiment', '?')
+        content = a.get('content', '')
+        rnd = a.get('round_num', 0)
+        atype = a.get('action_type', 'post')
+
+        if atype == "reply":
+            lines.append(f"[Раунд {rnd}] {name} ({sentiment}) → ответил: {content}")
+        elif atype == "repost":
+            lines.append(f"[Раунд {rnd}] {name} ({sentiment}) ♻️ репост: {content}")
         else:
-            line += f": {a.get('content', '')}"
-        lines.append(line)
+            lines.append(f"[Раунд {rnd}] {name} ({sentiment}): {content}")
     return "\n".join(lines)
+
+
+def _compute_sentiment_fallback(actions: list[dict]) -> dict:
+    """Compute basic metrics from raw sentiment labels as fallback."""
+    sentiments = [a.get("sentiment") for a in actions
+                  if a.get("action_type") != "observe" and a.get("sentiment")]
+    total = len(sentiments) or 1
+
+    pos = sum(1 for s in sentiments if s == "positive")
+    neg = sum(1 for s in sentiments if s == "negative")
+    neu = total - pos - neg
+
+    pos_pct = round(pos / total * 100)
+    neg_pct = round(neg / total * 100)
+    neu_pct = 100 - pos_pct - neg_pct
+
+    # Compute numeric sentiment: pos=+1, neg=-1, neu=0
+    sentiment_avg = round((pos - neg) / total, 2)
+
+    # Risk: more negative = higher risk
+    risk = round(neg / total, 2)
+
+    # Controversy: high when opinions are split evenly
+    # Max controversy when pos ≈ neg ≈ 33%
+    max_split = min(pos_pct, neg_pct) / 50.0  # 0-1 range
+    controversy = round(min(1.0, max_split), 2)
+
+    # Virality: strong opinions (positive or negative) drive sharing
+    virality = round((pos + neg) / total, 2)
+
+    return {
+        "risk_score": risk,
+        "sentiment_avg": sentiment_avg,
+        "virality_score": virality,
+        "controversy_score": controversy,
+        "key_findings": ["Автоматический расчёт из меток сентимента"],
+        "recommendations": ["Перезапустите анализ для детального отчёта"],
+        "top_risks": [],
+        "sentiment_breakdown": {
+            "positive_pct": pos_pct,
+            "negative_pct": neg_pct,
+            "neutral_pct": neu_pct,
+        },
+        "topic_clusters": [],
+    }
 
 
 async def analyze_discussion(
@@ -67,7 +124,7 @@ async def analyze_discussion(
     early_stopped: bool,
 ) -> tuple[dict, int]:
     """Run LLM zero-shot analysis on discussion log.
-    
+
     Returns (analysis_dict, tokens_used).
     """
     actions_log = format_actions_for_analysis(actions)
@@ -77,29 +134,56 @@ async def analyze_discussion(
             actions_log=actions_log,
             total_agents=total_agents,
             total_rounds=total_rounds,
-            early_stopped=early_stopped,
+            early_stopped="Да" if early_stopped else "Нет",
         ),
-        system="You are a market research analyst. Provide precise quantitative analysis. Respond with valid JSON only.",
+        system=ANALYSIS_SYSTEM,
     )
 
-    cleaned = response.strip()
-    if cleaned.startswith("```"):
-        lines = cleaned.split("\n")
-        cleaned = "\n".join(lines[1:-1])
+    # Robust JSON extraction
+    analysis = _parse_json_response(response)
 
-    try:
-        analysis = json.loads(cleaned)
-    except json.JSONDecodeError:
-        analysis = {
-            "risk_score": 0.5,
-            "sentiment_avg": 0.0,
-            "virality_score": 0.5,
-            "controversy_score": 0.5,
-            "key_findings": ["Analysis parsing failed — see raw actions"],
-            "recommendations": ["Review the raw discussion log"],
-            "top_risks": [],
-            "sentiment_breakdown": {"positive_pct": 33, "negative_pct": 33, "neutral_pct": 34},
-            "topic_clusters": [],
-        }
+    # If LLM parsing failed, compute from raw data
+    if analysis is None:
+        print(f"[ANALYSIS] JSON parse failed, computing from raw data. Response: {response[:200]}")
+        analysis = _compute_sentiment_fallback(actions)
+        return analysis, tokens
 
     return analysis, tokens
+
+
+def _parse_json_response(response: str) -> dict | None:
+    """Robustly extract JSON from LLM response."""
+    cleaned = response.strip()
+
+    # Remove markdown code fences
+    if cleaned.startswith("```"):
+        lines = cleaned.split("\n")
+        # Remove first and last line
+        cleaned = "\n".join(lines[1:])
+        if cleaned.rstrip().endswith("```"):
+            cleaned = cleaned.rstrip()[:-3]
+        cleaned = cleaned.strip()
+
+    # Try direct parse
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        pass
+
+    # Try to find JSON object in text
+    start = cleaned.find('{')
+    if start >= 0:
+        # Find matching closing brace
+        depth = 0
+        for i, ch in enumerate(cleaned[start:], start):
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(cleaned[start:i + 1])
+                    except json.JSONDecodeError:
+                        break
+
+    return None

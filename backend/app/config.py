@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # Simulation defaults
     max_agents: int = 40
     max_rounds: int = 12
-    silent_ratio: float = 0.3
+    silent_ratio: float = 0.15
     agent_temperature: float = 0.8
     agent_max_tokens: int = 400
     report_max_tokens: int = 4000
