@@ -200,19 +200,33 @@ async def _generate_batch(
     if profiles is None:
         print(f"[PERSONAS] Batch {batch_num} JSON parse failed. Response[:300]: {response[:300]}")
         profiles = [_fallback_profile(i, i >= count - silent_count) for i in range(count)]
+    else:
+        # Ensure each profile has required fields
+        for p in profiles:
+            p.setdefault("name", "Неизвестный")
+            p.setdefault("role", "Участник")
+            p.setdefault("is_llm_driven", True)
 
     return profiles, tokens
 
 
 def _parse_json_array(text: str) -> list[dict] | None:
     """Try to parse JSON array from text with multiple strategies."""
+    def _validate_list(data) -> list[dict] | None:
+        """Ensure data is a list of dicts with required 'name' key."""
+        if isinstance(data, dict) and "name" in data:
+            return [data]
+        if isinstance(data, list):
+            valid = [item for item in data if isinstance(item, dict) and "name" in item]
+            return valid if valid else None
+        return None
+
     # Strategy 1: direct parse
     try:
         result = json.loads(text)
-        if isinstance(result, dict):
-            return [result]
-        if isinstance(result, list):
-            return result
+        validated = _validate_list(result)
+        if validated is not None:
+            return validated
     except json.JSONDecodeError:
         pass
 
@@ -227,9 +241,13 @@ def _parse_json_array(text: str) -> list[dict] | None:
                 depth -= 1
                 if depth == 0:
                     try:
-                        return json.loads(text[start:i + 1])
+                        parsed = json.loads(text[start:i + 1])
+                        validated = _validate_list(parsed)
+                        if validated is not None:
+                            return validated
                     except json.JSONDecodeError:
-                        break
+                        pass
+                    break
 
     return None
 
