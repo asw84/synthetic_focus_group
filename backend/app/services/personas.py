@@ -152,9 +152,25 @@ async def generate_personas(
     # Pad if some batches failed
     while len(all_profiles) < count:
         idx = len(all_profiles)
-        all_profiles.append(_fallback_profile(idx, idx >= count - silent_count))
+        all_profiles.append(_fallback_profile(idx, False))  # active by default, ratio enforced below
 
-    return all_profiles[:count], total_tokens
+    all_profiles = all_profiles[:count]
+
+    # === Enforce silent ratio (don't trust LLM's is_llm_driven) ===
+    # Shuffle to randomize who becomes silent
+    import random
+    random.shuffle(all_profiles)
+    active_count = count - silent_count
+    for i, p in enumerate(all_profiles):
+        p["is_llm_driven"] = (i < active_count)
+        # Update personality for observers
+        if not p["is_llm_driven"] and "наблюдатель" not in p.get("personality", "").lower():
+            p["personality"] = p.get("personality", "") + ", тихий наблюдатель, редко комментирует"
+            p["communication_style"] = "молчаливый, наблюдает"
+
+    print(f"[PERSONAS] Generated {count} profiles: {active_count} active, {silent_count} silent")
+
+    return all_profiles, total_tokens
 
 
 async def _generate_batch(
