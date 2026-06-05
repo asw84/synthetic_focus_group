@@ -16,13 +16,14 @@ Key risks the system should detect:
 6. Social awkwardness of wearing a camera on your chest
 """
 import httpx
+import os
 import time
 import json
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "bench2@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 DOCUMENT = """
 FOR IMMEDIATE RELEASE — November 9, 2023
@@ -110,6 +111,10 @@ VALUE_KEYWORDS = [
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  BENCHMARK: Humane AI Pin (2023-2024)")
     print("  Known result: TOTAL product failure")

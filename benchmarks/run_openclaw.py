@@ -3,12 +3,13 @@
 OpenClaw — один из самых быстрорастущих open-source проектов 2025-2026.
 """
 import httpx
+import os
 import time
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "bench6@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 DOCUMENT = """
 ОБЗОР ПРОДУКТА — OpenClaw: автономный AI-ассистент с открытым кодом
@@ -98,6 +99,10 @@ GitHub: github.com/openclaw
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  🦞 TEST: OpenClaw — AI Agent Framework")
     print("  75K+ stars, хайповый и спорный")

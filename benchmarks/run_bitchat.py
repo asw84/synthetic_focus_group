@@ -4,12 +4,13 @@ Context: Russian audience discussing potential Telegram blocking.
 This test uses RUSSIAN context which makes it more relevant and unique.
 """
 import httpx
+import os
 import time
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "bench4@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 DOCUMENT = """
 АНОНС ПРОДУКТА — Bitchat от Джека Дорси
@@ -76,6 +77,10 @@ Bitchat — это приложение для обмена сообщениям
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  🔬 BLIND TEST: Bitchat (Jack Dorsey)")
     print("  Контекст: российская аудитория + угроза блокировки Telegram")

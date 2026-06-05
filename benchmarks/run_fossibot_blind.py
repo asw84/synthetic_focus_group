@@ -5,12 +5,13 @@ We feed the press release and let SFG predict consumer reaction.
 We will compare with actual Kickstarter results later.
 """
 import httpx
+import os
 import time
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "bench3@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 DOCUMENT = """
 FOR IMMEDIATE RELEASE — March 17, 2026
@@ -84,6 +85,10 @@ Contact: pr@fossibot.com
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  🔬 BLIND TEST: FOSSiBOT F116 Pro")
     print("  Launched: March 17, 2026 (6 days ago)")

@@ -3,12 +3,13 @@
 The most meta benchmark possible — our own product reviewed by our own system.
 """
 import httpx
+import os
 import time
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "bench5@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 DOCUMENT = """
 АНОНС ПРОДУКТА — Synthetic Focus Group (SFG)
@@ -88,6 +89,10 @@ SFG — это веб-приложение, которое принимает в
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  🪞 META-TEST: SFG оценивает сама себя")
     print("  Момент истины — что скажут AI-агенты о нашем продукте?")

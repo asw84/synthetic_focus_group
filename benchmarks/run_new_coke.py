@@ -3,13 +3,14 @@
 Compares our AI results against known historical outcomes.
 """
 import httpx
+import os
 import time
 import json
 import sys
 
 BASE = "http://localhost:8000/api"
-EMAIL = "benchmark@sfg.dev"
-PASSWD = "bench123"
+EMAIL = os.getenv("SFG_BENCH_EMAIL")
+PASSWD = os.getenv("SFG_BENCH_PASSWORD")
 
 # === New Coke press release ===
 DOCUMENT = """
@@ -62,6 +63,10 @@ TASTE_KEYWORDS = [
 
 
 def main():
+    if not EMAIL or not PASSWD:
+        print("Set SFG_BENCH_EMAIL and SFG_BENCH_PASSWORD before running this benchmark.")
+        sys.exit(2)
+
     print("=" * 60)
     print("  BENCHMARK: New Coke (1985) Validation")
     print("  Known result: massive consumer backlash")
