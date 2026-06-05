@@ -6,3 +6,15 @@ dist/
 build/
 .venv/
 node_modules/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+.DS_Store
+uploads/
+reports/
+tmp/
