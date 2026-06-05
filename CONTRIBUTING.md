@@ -55,5 +55,10 @@ If you cannot run the full stack, include that in your pull request notes.
 ## Maintainer Notes
 
 The project goal is to stay useful for builders who need affordable qualitative
-research preparation. Features should make the simulation more transparent,
-repeatable, and auditable.
+pre-research before they talk to real users. Features should make the simulation
+more transparent, repeatable, and auditable.
+
+Avoid positioning changes that imply Synthetic Focus Group proves demand or
+replaces real customer discovery. The intended product promise is narrower and
+more trustworthy: find objections, blind spots, and better validation questions
+before spending real money.

@@ -1,8 +1,8 @@
 # Roadmap
 
 Synthetic Focus Group is an early-stage open-source project. The roadmap focuses
-on making synthetic research workflows more transparent, reproducible, and useful
-for small teams.
+on making synthetic pre-research workflows more transparent, reproducible, and
+useful for small teams.
 
 ## Near Term
 
@@ -20,6 +20,8 @@ for small teams.
 - Separate direct persona quotes from model-generated synthesis.
 - Add contradiction detection across rounds.
 - Add stronger "what to validate with real users" sections in reports.
+- Add explicit "synthetic insight vs real validation needed" labels.
+- Add interview-guide generation from the strongest objections.
 
 ## Product Experience
 
@@ -27,6 +29,9 @@ for small teams.
 - Add export options for Markdown, DOCX, and PDF.
 - Improve moderator injection UX.
 - Add project templates for landing pages, ads, B2B offers, and investor decks.
+- Add an "AI product red team" mode focused on adversarial critique.
+- Add a "first look" summary that separates useful objections from unsupported
+  speculation.
 
 ## Operations
 
@@ -40,3 +45,5 @@ for small teams.
 - Label good first issues.
 - Add example workflows from real product research use cases.
 - Document contribution areas for LLM providers, evaluation, UI, and security.
+- Document positioning guidelines so contributors do not overclaim that the tool
+  replaces real users.

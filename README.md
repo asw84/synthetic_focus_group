@@ -1,26 +1,58 @@
 # Synthetic Focus Group
 
-Synthetic Focus Group is an open-source audience simulation platform for testing
-product ideas, offers, documents, and campaigns before spending money on a real
-focus group.
+Synthetic Focus Group is an open-source first-pass research simulator for
+stress-testing product ideas before real customer discovery.
 
-It creates a panel of AI personas, enriches them with demographic assumptions,
-runs a multi-round discussion, and produces an analytical report with sentiment,
-risk, objections, likely adoption blockers, and concrete recommendations.
+It creates a panel of synthetic personas, lets them challenge an idea in a
+multi-round discussion, and turns the resulting objections into a practical
+validation plan.
 
-The project is designed for founders, marketers, product teams, and researchers
-who need fast directional feedback but cannot afford traditional research cycles.
+The product is intentionally framed as pre-research, not as a replacement for
+real users. It helps founders, marketers, product teams, and researchers get a
+fast first look at unclear messaging, hidden risks, adoption blockers, emotional
+reactions, and questions worth asking real people next.
 
 ## Why This Exists
 
 Early product decisions are often made with too little feedback. Traditional
 focus groups are expensive, slow, and hard to run repeatedly. Synthetic Focus
 Group gives builders a local, inspectable, and hackable reference implementation
-for rapid qualitative research workflows.
+for rapid qualitative pre-research workflows.
 
-This is not a replacement for real users. It is a pre-research tool: a way to
-stress-test messaging, surface blind spots, and prepare better interviews,
-surveys, and experiments.
+The project came from a simple experience: a panel of AI critics can be brutally
+useful before a builder falls too deeply in love with an idea. Synthetic Focus
+Group packages that "product red team" workflow into a repeatable tool.
+
+This project does not prove demand. It helps you ask better questions before you
+test demand.
+
+## Positioning
+
+Synthetic Focus Group sits between a private brainstorm and real customer
+research.
+
+Use it when you need:
+
+- a first-pass read on an idea, offer, pitch, landing page, or document;
+- likely objections from different audience segments;
+- an adversarial review before building or buying traffic;
+- better interview, survey, and experiment questions;
+- a fast way to find confusing claims and weak assumptions.
+
+Do not use it as:
+
+- proof that customers will buy;
+- a statistically valid survey;
+- a substitute for interviews, usability tests, sales calls, or production data.
+
+The simplest promise:
+
+```text
+Stress-test your idea with a synthetic audience before spending money on real research.
+```
+
+See [POSITIONING.md](POSITIONING.md) for the detailed product framing and
+messaging principles.
 
 ## Highlights
 
@@ -28,6 +60,10 @@ surveys, and experiments.
 - Round-based discussion where personas can react to each other.
 - Moderator injection for follow-up questions during a simulation.
 - Document ingestion for PDF, DOCX, and text inputs.
+- Adversarial product review that surfaces objections, blind spots, and unclear
+  messaging.
+- Report sections that help turn synthetic reactions into real-world validation
+  questions.
 - Async processing with Celery and Redis.
 - FastAPI backend with JWT authentication.
 - PostgreSQL persistence for projects, personas, simulations, and reports.
@@ -170,15 +206,18 @@ docker-compose.yml  local development stack
 
 ## Limitations
 
-Synthetic personas can reveal likely objections and useful hypotheses, but they
-do not prove market demand. Treat every output as research preparation, not as a
-substitute for interviews, user testing, or real-world behavior.
+Synthetic personas can reveal likely objections, useful hypotheses, and better
+questions. They cannot prove market demand.
+
+Treat every output as research preparation, not as a substitute for interviews,
+user testing, sales calls, surveys, or real-world behavior.
 
 Known limitations:
 
 - Persona quality depends on the configured model and prompts.
 - Reports may contain plausible but incorrect assumptions.
 - Demographic enrichment is directional and should be audited before serious use.
+- Synthetic consensus can be misleading if it is not followed by real validation.
 - Production deployments should use managed secrets, TLS, migrations, and
   hardened CORS settings.
 
