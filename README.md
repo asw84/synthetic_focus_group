@@ -154,13 +154,16 @@ Core endpoints:
 ## Example Workflow
 
 ```bash
+export SFG_DEMO_EMAIL="demo@example.com"
+export SFG_DEMO_PASSWORD="<choose-a-local-demo-password>"
+
 curl -X POST http://localhost:8010/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "demo@example.com", "password": "secret123"}'
+  -d "{\"email\": \"$SFG_DEMO_EMAIL\", \"password\": \"$SFG_DEMO_PASSWORD\"}"
 
 TOKEN=$(curl -s -X POST http://localhost:8010/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "demo@example.com", "password": "secret123"}' \
+  -d "{\"email\": \"$SFG_DEMO_EMAIL\", \"password\": \"$SFG_DEMO_PASSWORD\"}" \
   | jq -r '.access_token')
 
 PROJECT_ID=$(curl -s -X POST http://localhost:8010/api/projects \
