@@ -1,349 +1,249 @@
-# 🧬 Synthetic Focus Group (SFG)
+# Synthetic Focus Group
 
-**AI-powered synthetic audience simulation platform**
+Synthetic Focus Group is an open-source first-pass research simulator for
+stress-testing product ideas before real customer discovery.
 
-Тестируйте документы, офферы и рекламные материалы на синтетической аудитории за минуты вместо недель. Получите детальный отчёт с анализом реакций, рисков и рекомендаций.
+It creates a panel of synthetic personas, lets them challenge an idea in a
+multi-round discussion, and turns the resulting objections into a practical
+validation plan.
 
-> 💡 **Получите инсайты за минуты — в сотни раз дешевле традиционной фокус-группы**
+The product is intentionally framed as pre-research, not as a replacement for
+real users. It helps founders, marketers, product teams, and researchers get a
+fast first look at unclear messaging, hidden risks, adoption blockers, emotional
+reactions, and questions worth asking real people next.
 
----
+## Why This Exists
 
-## 🎯 Что это?
+Early product decisions are often made with too little feedback. Traditional
+focus groups are expensive, slow, and hard to run repeatedly. Synthetic Focus
+Group gives builders a local, inspectable, and hackable reference implementation
+for rapid qualitative pre-research workflows.
 
-SFG создаёт виртуальную фокус-группу из AI-персон, обогащённых реальными демографическими данными (Росстат). Персоны обсуждают ваш документ в формате раундовой дискуссии, после чего система генерирует аналитический отчёт.
+The project came from a simple experience: a panel of AI critics can be brutally
+useful before a builder falls too deeply in love with an idea. Synthetic Focus
+Group packages that "product red team" workflow into a repeatable tool.
 
-### Ключевые возможности
+This project does not prove demand. It helps you ask better questions before you
+test demand.
 
-| Функция | Описание |
-|---------|----------|
-| 🎭 **Синтетические персоны** | До 30 уникальных агентов с разными характерами, бэкграундом и стилем общения |
-| 📊 **Обогащение данными Росстат** | Персоны основаны на реальной демографии РФ |
-| 💬 **Раундовая дискуссия** | Агенты обсуждают документ, реагируют друг на друга, меняют мнение |
-| 💉 **Модератор-инъекция** | Вбрасывайте вопросы/информацию в ходе дискуссии в реальном времени |
-| 📝 **Аналитический отчёт** | Risk Score, Sentiment, Virality, ключевые находки и рекомендации |
-| ⚡ **Early Stop** | Автоматическая остановка при стабилизации мнений |
-| 🔒 **Локальный деплой** | Данные не уходят за рубеж |
+## Positioning
 
----
+Synthetic Focus Group sits between a private brainstorm and real customer
+research.
 
-## 🏗️ Архитектура
+Use it when you need:
 
+- a first-pass read on an idea, offer, pitch, landing page, or document;
+- likely objections from different audience segments;
+- an adversarial review before building or buying traffic;
+- better interview, survey, and experiment questions;
+- a fast way to find confusing claims and weak assumptions.
+
+Do not use it as:
+
+- proof that customers will buy;
+- a statistically valid survey;
+- a substitute for interviews, usability tests, sales calls, or production data.
+
+The simplest promise:
+
+```text
+Stress-test your idea with a synthetic audience before spending money on real research.
 ```
-┌─────────────────────────────────────────────┐
-│                Frontend (SPA)                │
-│         HTML/CSS/JS + Chart.js               │
-├─────────────────────────────────────────────┤
-│              FastAPI Backend                  │
-│  ┌─────────┐  ┌──────────┐  ┌────────────┐  │
-│  │  Auth   │  │ Projects │  │Simulations │  │
-│  │ Router  │  │  Router  │  │  Router    │  │
-│  └─────────┘  └──────────┘  └────────────┘  │
-├─────────────────────────────────────────────┤
-│            Celery Worker (async)              │
-│  Extract → Personas → Simulate → Analyze     │
-│                    → Report                   │
-├──────────┬───────────┬──────────────────────┤
-│ Postgres │   Redis   │   MiniMax LLM API    │
-│  (data)  │  (queue)  │  (M2.7 / M2.5)      │
-└──────────┴───────────┴──────────────────────┘
+
+See [POSITIONING.md](POSITIONING.md) for the detailed product framing and
+messaging principles.
+
+## Highlights
+
+- Multi-agent audience simulation with up to 30 personas.
+- Round-based discussion where personas can react to each other.
+- Moderator injection for follow-up questions during a simulation.
+- Document ingestion for PDF, DOCX, and text inputs.
+- Adversarial product review that surfaces objections, blind spots, and unclear
+  messaging.
+- Report sections that help turn synthetic reactions into real-world validation
+  questions.
+- Async processing with Celery and Redis.
+- FastAPI backend with JWT authentication.
+- PostgreSQL persistence for projects, personas, simulations, and reports.
+- Local-first Docker Compose setup.
+- Markdown report generation with risk, sentiment, virality, and key findings.
+
+## Architecture
+
+```text
+Frontend SPA
+  HTML, CSS, JavaScript, Chart.js
+        |
+FastAPI backend
+  Auth, projects, simulations, reports
+        |
+Celery worker
+  Extract -> Personas -> Simulate -> Analyze -> Report
+        |
+PostgreSQL + Redis + LLM provider
 ```
 
-### Технологический стек
+The backend uses an OpenAI-compatible LLM API configuration. The default examples
+use MiniMax models, but the provider layer is intentionally small so maintainers
+can adapt it to other compatible APIs.
 
-- **Backend**: FastAPI + SQLAlchemy (async) + Pydantic v2
-- **Task Queue**: Celery + Redis
-- **Database**: PostgreSQL 16
-- **LLM**: MiniMax M2.7 (через OpenAI-compatible API)
-- **Frontend**: Vanilla HTML/CSS/JS + Chart.js для визуализации
-- **Deploy**: Docker Compose
+## Quick Start
 
----
+### Requirements
 
-## 🚀 Быстрый старт
+- Docker and Docker Compose
+- An LLM API key compatible with the configured provider
 
-### Предварительные требования
-
-- Docker и Docker Compose
-- API-ключ MiniMax (получить на [minimaxi.com](https://www.minimaxi.com))
-
-### 1. Клонируйте репозиторий
+### Run Locally
 
 ```bash
 git clone https://github.com/asw84/synthetic_focus_group.git
 cd synthetic_focus_group
-```
-
-### 2. Настройте переменные окружения
-
-```bash
 cp .env.example .env
-# Отредактируйте .env — как минимум укажите MINIMAX_API_KEY
 ```
 
-**Пример `.env`:**
+Edit `.env` and set at least:
 
 ```env
-# Database (Docker internal)
-DATABASE_URL=postgresql+asyncpg://sfg:sfg@postgres:5432/sfg
-
-# Redis (Docker internal)
-REDIS_URL=redis://redis:6379/0
-
-# JWT
-JWT_SECRET=your-secure-secret-key
-
-# LLM — MiniMax API
-MINIMAX_API_KEY=sk-api-YOUR-KEY-HERE
-AGENT_LLM=minimax/MiniMax-M2.7
-REPORT_LLM=minimax/MiniMax-M2.7
-
-# Simulation defaults
-MAX_AGENTS=30
-MAX_ROUNDS=10
-SILENT_RATIO=0.3
+MINIMAX_API_KEY=your-api-key
+JWT_SECRET=replace-with-a-long-random-string
 ```
 
-### 3. Запустите
+Start the stack:
 
 ```bash
 docker compose up -d --build
 ```
 
-Приложение будет доступно по адресу: `http://localhost:8010`
+Open the app:
 
----
+```text
+http://localhost:8010
+```
 
-## 📚 API Reference
+API documentation is available at:
 
-**Base URL**: `http://localhost:8010/api`  
-**Документация**: `http://localhost:8010/docs` (Swagger UI)
+```text
+http://localhost:8010/docs
+```
 
-### Аутентификация
+## API Overview
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| `POST` | `/api/auth/register` | Регистрация |
-| `POST` | `/api/auth/login` | Вход → JWT токен |
+Base URL:
 
-### Проекты
+```text
+http://localhost:8010/api
+```
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| `POST` | `/api/projects` | Создать проект |
-| `GET` | `/api/projects` | Список проектов |
-| `POST` | `/api/projects/{id}/upload` | Загрузить документ (PDF/TXT) |
-| `POST` | `/api/projects/{id}/simulate` | Запустить симуляцию |
+Core endpoints:
 
-### Симуляции
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/register` | Create an account |
+| `POST` | `/api/auth/login` | Get a JWT token |
+| `POST` | `/api/projects` | Create a project |
+| `GET` | `/api/projects` | List projects |
+| `POST` | `/api/projects/{id}/upload` | Upload PDF, DOCX, or text |
+| `POST` | `/api/projects/{id}/simulate` | Start a simulation |
+| `GET` | `/api/simulations/{id}/status` | Check simulation status |
+| `GET` | `/api/simulations/{id}/report` | Fetch the generated report |
+| `POST` | `/api/simulations/{id}/inject` | Add a moderator question |
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| `GET` | `/api/simulations/{id}/status` | Статус симуляции |
-| `GET` | `/api/simulations/{id}` | Детали симуляции |
-| `GET` | `/api/simulations/{id}/agents` | Список персон |
-| `GET` | `/api/simulations/{id}/actions` | Все действия/реплики |
-| `GET` | `/api/simulations/{id}/report` | Аналитический отчёт |
-| `POST` | `/api/simulations/{id}/inject` | Модератор-инъекция |
-
-### Пример: запуск симуляции
+## Example Workflow
 
 ```bash
-# 1. Регистрация
 curl -X POST http://localhost:8010/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "test@example.com", "password": "secret123"}'
+  -d '{"email": "demo@example.com", "password": "secret123"}'
 
-# 2. Логин
 TOKEN=$(curl -s -X POST http://localhost:8010/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "test@example.com", "password": "secret123"}' \
+  -d '{"email": "demo@example.com", "password": "secret123"}' \
   | jq -r '.access_token')
 
-# 3. Создать проект
 PROJECT_ID=$(curl -s -X POST http://localhost:8010/api/projects \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"title": "Тест оффера"}' \
+  -d '{"title": "New product offer test"}' \
   | jq -r '.id')
 
-# 4. Загрузить документ
 curl -X POST "http://localhost:8010/api/projects/$PROJECT_ID/upload" \
   -H "Authorization: Bearer $TOKEN" \
-  -F "file=@my_document.pdf"
+  -F "file=@offer.pdf"
 
-# 5. Запустить симуляцию
 curl -X POST "http://localhost:8010/api/projects/$PROJECT_ID/simulate" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "config": {
-      "max_agents": 15,
-      "max_rounds": 5,
+      "max_agents": 12,
+      "max_rounds": 4,
       "audience": {
-        "region": "Москва",
+        "region": "Minsk",
         "age_min": 25,
         "age_max": 45,
-        "income_level": "high"
+        "income_level": "middle"
       }
     }
   }'
 ```
 
-### Пример: модератор-инъекция
+## Repository Layout
 
-```bash
-# Вбросить вопрос в завершённую симуляцию
-curl -X POST "http://localhost:8010/api/simulations/$SIM_ID/inject" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "А что если цена будет на 30% выше?",
-    "additional_rounds": 3
-  }'
+```text
+backend/
+  app/
+    routers/        API route modules
+    services/       simulation, personas, analysis, reporting
+    main.py         FastAPI application entry point
+  static/           browser UI
+  pyproject.toml    backend package metadata and dependencies
+benchmarks/         experiment scripts and benchmark scenarios
+docker-compose.yml  local development stack
 ```
 
----
+## Limitations
 
-## 🧩 Пайплайн симуляции
+Synthetic personas can reveal likely objections, useful hypotheses, and better
+questions. They cannot prove market demand.
 
-```
-1. 📄 EXTRACT    — Извлечение ключевых сущностей из документа (LLM)
-2. 👥 PERSONAS   — Генерация профилей персон на основе сущностей + демографии
-3. 💬 SIMULATE   — Раундовая дискуссия (параллельные LLM-вызовы)
-4. 📊 ANALYZE    — Анализ сентимента, рисков, виральности
-5. 📝 REPORT     — Генерация Markdown-отчёта с визуализацией
-```
+Treat every output as research preparation, not as a substitute for interviews,
+user testing, sales calls, surveys, or real-world behavior.
 
-### Настройка аудитории
+Known limitations:
 
-```json
-{
-  "audience": {
-    "age_min": 18,
-    "age_max": 65,
-    "region": "Россия",
-    "income_level": "mixed",
-    "language": "ru",
-    "custom_context": "tech-savvy early adopters"
-  }
-}
-```
+- Persona quality depends on the configured model and prompts.
+- Reports may contain plausible but incorrect assumptions.
+- Demographic enrichment is directional and should be audited before serious use.
+- Synthetic consensus can be misleading if it is not followed by real validation.
+- Production deployments should use managed secrets, TLS, migrations, and
+  hardened CORS settings.
 
----
+## Roadmap
 
-## 📈 Отчёт включает
+See [ROADMAP.md](ROADMAP.md) for planned work. The next priorities are better
+evaluation fixtures, provider-agnostic LLM configuration, report export polish,
+and security hardening for public deployments.
 
-- **Risk Score** (0–1) — оценка рисков запуска
-- **Sentiment Average** (-1 to +1) — общий тон реакций
-- **Virality Score** (0–1) — потенциал виральности
-- **Controversy Score** (0–1) — степень разногласий
-- **Key Findings** — ключевые инсайты
-- **Recommendations** — рекомендации по улучшению
+## Contributing
 
----
+Contributions are welcome. Good first areas include:
 
-## 🛠️ Разработка
+- test fixtures for persona generation and report quality;
+- additional LLM provider adapters;
+- UI polish for report inspection;
+- Docker and deployment improvements;
+- documentation examples for real research workflows.
 
-### Локальный запуск без Docker
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project workflow.
 
-```bash
-cd backend
+## Security
 
-# Установка зависимостей
-pip install -e .
+Please do not open public issues for security-sensitive findings. See
+[SECURITY.md](SECURITY.md) for responsible disclosure guidance.
 
-# Запуск PostgreSQL и Redis (вручную или через docker)
-docker compose up postgres redis -d
+## License
 
-# Запуск backend
-uvicorn app.main:app --reload --port 8000
-
-# Запуск Celery worker (в отдельном терминале)
-celery -A app.tasks:celery_app worker --loglevel=info --concurrency=2
-```
-
-### Структура проекта
-
-```
-synthetic_focus_group/
-├── docker-compose.yml        # Оркестрация контейнеров
-├── .env                      # Переменные окружения (не в git!)
-├── backend/
-│   ├── Dockerfile
-│   ├── pyproject.toml        # Python-зависимости
-│   ├── app/
-│   │   ├── main.py           # FastAPI entry point
-│   │   ├── config.py         # Pydantic Settings
-│   │   ├── database.py       # SQLAlchemy async engine
-│   │   ├── models.py         # ORM-модели (User, Project, Simulation, etc.)
-│   │   ├── schemas.py        # Pydantic schemas
-│   │   ├── auth.py           # JWT auth
-│   │   ├── llm.py            # LLM wrapper (httpx → MiniMax API)
-│   │   ├── tasks.py          # Celery tasks (pipeline)
-│   │   ├── routers/
-│   │   │   ├── auth.py       # /api/auth/*
-│   │   │   ├── projects.py   # /api/projects/*
-│   │   │   └── simulations.py # /api/simulations/*
-│   │   └── services/
-│   │       ├── engine.py     # SwarmEngine (asyncio-based simulation)
-│   │       ├── ingestion.py  # Document entity extraction
-│   │       ├── personas.py   # Persona generation
-│   │       ├── analysis.py   # Discussion analysis
-│   │       └── report.py     # Report generation
-│   └── static/               # Frontend SPA
-│       ├── index.html
-│       ├── app.js
-│       ├── viz.js            # Chart.js visualizations
-│       └── style.css
-└── benchmarks/               # Performance tests
-```
-
----
-
-## 🔒 Безопасность
-
-- JWT-аутентификация для всех API-эндпоинтов
-- Пароли хешируются через bcrypt
-- API-ключи хранятся в `.env` (не попадают в git)
-- Локальный деплой — данные не покидают инфраструктуру
-
----
-
-## 📊 Стоимость
-
-Стоимость сессии зависит от количества агентов и раундов обсуждения. Благодаря использованию LLM, себестоимость запуска **в сотни раз ниже** традиционной фокус-группы.
-
-| Параметр | Значение |
-|----------|----------|
-| Агенты | до 30 |
-| Раунды | до 12 (с Early Stop) |
-| Результат | DOCX-отчёт с метриками |
-| **Экономия** | **до 99% vs традиционная фокус-группа** |
-
----
-
-## 🗺️ Roadmap
-
-- [x] MVP: базовая симуляция + отчёт
-- [x] Модератор-инъекция (real-time вмешательство)
-- [x] UI с визуализацией дискуссии
-- [x] Настройка аудитории (регион, возраст, доход)
-- [ ] Интеграция с Росстат API
-- [ ] A/B-тестирование документов
-- [ ] Multi-LLM support (OpenAI, Anthropic, Gemini)
-- [ ] Webhook-интеграции
-- [ ] White-label API для агентств
-- [ ] Telegram-бот для быстрого тестирования
-
----
-
-## 📄 Лицензия
-
-Proprietary. © 2026 SFG Team.
-
----
-
-## 🤝 Контакты
-
-- GitHub: [@asw84](https://github.com/asw84)
-- Демо: [https://sfg.tgposter.ru](https://sfg.tgposter.ru)
+MIT. See [LICENSE](LICENSE).
